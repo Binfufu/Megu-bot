@@ -127,8 +127,14 @@ const UNIT_LIST_TITLE_CHARS = 20;
 const NUMERIC_ID_RE = /^\d{1,12}$/u;
 
 const QQ_LIST_MODERATION_CODE = 40034006;
-// QQ 拒绝清单时只发这一句，绝不重发原内容或用删改后的结果尝试过审。
-const LIST_BLOCKED_NOTICE = '抱歉，这份清单没法发。如果你知道编号，可以直接用「下本 <编号>」。';
+// 两级清单（完整 + 编号）都被平台拦下时才发这一句；绝不重发被拒原文。
+// 1.214.2：措辞更新为「编号也没发出去」，并引导直接用编号下本或稍后重搜。
+export const LIST_BLOCKED_NOTICE = '清单和编号都没发出去。可以直接发「下本 <编号>」，或稍后再搜一次。';
+
+/** L2 唯一结果直下的安全回执：只带编号，绝不带标题（标题正是被拦的内容）。 */
+export function buildBlockedDirectAck(id) {
+  return `清单被拦，直接下这本：JM${String(id ?? '').trim()}`;
+}
 
 /**
  * 固定回话的默认句库。**失败路径只从这里挑句子**（不调模型、不临时编）：
@@ -380,6 +386,28 @@ export function buildSearchListText(results, { total = 0, page = 1, pageSize = 0
   return [head, ...lines, ...tail].join('\n');
 }
 
+/**
+ * 编号清单（L1 降级，1.214.2）：完整清单被平台内容审核（40034006）拦下时改发这份。
+ * **只有序号 + JM 编号**，绝不带标题/作者/标签/搜索关键词；表头说明「标题被平台拦」。
+ * 序号与翻页提示和完整清单同口径（全局连续、末页不提示下一页），送达后照样能按序号下本/翻页。
+ */
+export function buildSearchListNumbersText(results, { total = 0, page = 1, pageSize = 0 } = {}) {
+  const list = Array.isArray(results) ? results : [];
+  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : list.length;
+  const startRank = (Math.max(1, page) - 1) * size + 1;
+  const lines = list.map((item, index) => `${startRank + index}. JM${String(item?.id ?? '').trim()}`);
+  const siteTotal = Number(total);
+  const hasTotal = Number.isFinite(siteTotal) && siteTotal > list.length;
+  const pageNote = page > 1 ? `，第${page}页` : '';
+  const count = hasTotal ? siteTotal : list.length;
+  const head = `共${count}本${pageNote}，标题被平台拦、先只发编号，回复 下本 <编号或序号>（可一次多个，空格隔开）：`;
+  const tail = [];
+  if (Number.isFinite(siteTotal) && siteTotal > page * size) tail.push('回复 下一页 翻页。');
+  if (page > 1) tail.push('回复 上一页 返回上一页。');
+  if (Number.isFinite(siteTotal) && siteTotal > 9) tail.push('序号超过 9 用 下本 序号N 或 下本 <编号>。');
+  return [head, ...lines, ...tail].join('\n');
+}
+
 /** 结构化检索条件的中文摘要（只用于回执，不参与匹配）。 */
 export function buildStructuredConditionText(conditions = {}) {
   const labels = { creator: '作者', original: '原作/IP', character: '角色', tag: '标签', title: '标题' };
@@ -410,6 +438,20 @@ export function buildStructuredSearchListText({
     ? [`本次只列前 ${list.length} 本；可加 页码:${page + 1} 继续。`]
     : [];
   return [head, ...buildSearchListRows(list), ...tail].join('\n');
+}
+
+/**
+ * 结构化检索的编号清单（L1 降级，1.214.2）：不含条件值/作者/标签/标题，
+ * 只保留「本次检查范围内」的口径、序号 + JM 编号与可执行提示。
+ */
+export function buildStructuredSearchNumbersText({ results = [], page = 1, matched = 0 } = {}) {
+  const list = Array.isArray(results) ? results : [];
+  const head = `本次检查范围内找到 ${matched} 本（第 ${page} 页），标题被平台拦、先只发编号。回复 下本 <编号或序号> 或 收藏 <编号>：`;
+  const lines = list.map((item, index) => `${index + 1}. JM${String(item?.id ?? '').trim()}`);
+  const tail = matched > list.length
+    ? [`本次只列前 ${list.length} 本；可加 页码:${page + 1} 继续。`]
+    : [];
+  return [head, ...lines, ...tail].join('\n');
 }
 
 /** 作者与标签只用于复核，不拼进清单行。startRank 起算全局序号（缺省从 1 起）。 */
@@ -445,6 +487,30 @@ export function buildUnitListText({ albumId, albumTitle = '', units, matchedUnit
     const title = shortTitle(unit?.title, UNIT_LIST_TITLE_CHARS);
     return `${index + 1}. JM${id}${title ? ` ${title}` : ''}`;
   });
+  const matchedIndex = matchedUnitId
+    ? list.findIndex((unit) => String(unit?.unitId ?? '') === String(matchedUnitId))
+    : -1;
+  const matched = matchedIndex >= 0 ? [`你要的是第 ${matchedIndex + 1} 个单元。`] : [];
+  const more = list.length > shown.length
+    ? [`…还有 ${list.length - shown.length} 个，发单元编号选择`]
+    : [];
+  const ordinalMax = Math.min(9, list.length);
+  const tail = `回复 下本 <序号1-${ordinalMax}> 或 下本 <单元编号>`;
+  return [head, ...matched, ...lines, ...more, tail,
+    '整本打包（#全部单元）',
+    '打包1 3 5 7（#选择单元打包）',
+  ].join('\n');
+}
+
+/**
+ * 单元清单的编号清单（L1 降级，1.214.2）：不含作品名/单元标题，只留 JM 编号与序号。
+ * 「你要的是第 N 个」只带序号数字，可保留；打包/下本提示与完整清单同口径。
+ */
+export function buildUnitListNumbersText({ albumId, units, matchedUnitId = null }) {
+  const list = Array.isArray(units) ? units : [];
+  const shown = list.slice(0, UNIT_LIST_LIMIT);
+  const head = `JM${String(albumId ?? '').trim()}有 ${list.length} 个单元本，标题被平台拦、先只发编号：`;
+  const lines = shown.map((unit, index) => `${index + 1}. JM${String(unit?.unitId ?? '').trim()}`);
   const matchedIndex = matchedUnitId
     ? list.findIndex((unit) => String(unit?.unitId ?? '') === String(matchedUnitId))
     : -1;
@@ -534,14 +600,25 @@ export async function handleJmCommand({ message, parsed, deps = {} }) {
     }
   };
   const reply = (text) => enqueueReply(() => sendReply(text));
-  const replyList = (text) => enqueueReply(async () => {
+  /**
+   * 清单发送阶梯（1.214.2）：完整清单 →（仅遇 40034006）编号清单，只重试一次。
+   * 返回 'full'（完整送达）/ 'numbers'（编号送达）/ 'blocked'（两级都被审核拦）/
+   * 'failed'（非审核类发送失败，保持现状不兜底）。固定话术与直下由 showList/调用点接。
+   * 日志只记条数与阶段，绝不写标题/关键词/条件值。
+   */
+  const replyList = (text, numbersText = null, numbersCount = 0) => enqueueReply(async () => {
     const result = await sendReply(text);
-    if (result.ok) return null;
-    if (result.moderationRejected) {
-      const notice = await sendReply(LIST_BLOCKED_NOTICE);
-      if (notice.ok) return 'list_blocked';
+    if (result.ok) return 'full';
+    if (!result.moderationRejected) return 'failed';
+    if (!numbersText) return 'blocked';
+    log.info(`JM：清单被拦→改发编号(${numbersCount}条)`);
+    const numbers = await sendReply(numbersText);
+    if (numbers.ok) return 'numbers';
+    if (numbers.moderationRejected) {
+      log.info('JM：编号清单也被拦');
+      return 'blocked';
     }
-    return 'list_send_failed';
+    return 'failed';
   });
 
   const uploadFile = typeof deps.uploadFile === 'function' ? deps.uploadFile : null;
@@ -721,15 +798,41 @@ export async function handleJmCommand({ message, parsed, deps = {} }) {
         '--timeout', String(timeoutMs),
       ]);
 
-      /** 只有完整清单送达才允许按序号选；失败时也清掉旧清单，避免歧义。 */
-      const showList = async (text, { results = [], choices = null, search = null, startedAt, reason = 'ok', action = 'search', sent = 0 }) => {
-        const failure = await replyList(text);
-        state.lastResults = failure ? [] : results;
-        state.lastChoices = failure ? null : choices;
-        state.lastSearch = failure ? null : search;
-        if (failure) return { ok: false, reason: failure, sent, action };
-        if (startedAt !== undefined) state.lastSearchAt = startedAt;
-        return { ok: true, reason, sent, action };
+      /**
+       * 展示清单并登记选择状态（1.214.2 阶梯）：
+       * · 完整或编号清单送达 → 登记 lastResults/lastChoices/lastSearch；
+       *   **只有完整清单送达才刷新搜本冷却**（编号送达不记 lastSearchAt，用户换词重搜不被挡）。
+       * · 两级都被审核拦（'blocked'）→ 先给调用点一次 L2 直下机会（onBlocked）；
+       *   直下没接住才发固定话术、清状态、回 list_blocked。
+       * · 非审核类发送失败（'failed'）→ 保持现状：清状态、回 list_send_failed，不发话术不直下。
+       */
+      const showList = async (text, {
+        results = [], choices = null, search = null, startedAt, reason = 'ok', action = 'search', sent = 0,
+        numbersText = null, numbersCount = 0, onBlocked = null,
+      }) => {
+        const outcome = await replyList(text, numbersText, numbersCount);
+        if (outcome === 'full' || outcome === 'numbers') {
+          state.lastResults = results;
+          state.lastChoices = choices;
+          state.lastSearch = search;
+          if (outcome === 'full' && startedAt !== undefined) state.lastSearchAt = startedAt;
+          return { ok: true, reason, sent, action };
+        }
+        if (outcome === 'blocked') {
+          if (typeof onBlocked === 'function') {
+            const fallback = await onBlocked();
+            if (fallback) return fallback;
+          }
+          await reply(LIST_BLOCKED_NOTICE);
+          state.lastResults = [];
+          state.lastChoices = null;
+          state.lastSearch = null;
+          return { ok: false, reason: 'list_blocked', sent, action };
+        }
+        state.lastResults = [];
+        state.lastChoices = null;
+        state.lastSearch = null;
+        return { ok: false, reason: 'list_send_failed', sent, action };
       };
 
       /**
@@ -742,18 +845,34 @@ export async function handleJmCommand({ message, parsed, deps = {} }) {
         state.lastSearch = null;
       };
 
-      /** 展示单元清单（后续「下本 <序号/单元编号>」用）。 */
+      /** 单元清单归一（序号/编号/标题）；编号清单与直下共用同一份。 */
+      const normalizeUnitList = (units) => (Array.isArray(units) ? units : [])
+        .map((unit, index) => ({
+          index: Number(unit?.index) || index + 1,
+          unitId: String(unit?.unitId ?? ''),
+          title: String(unit?.title ?? ''),
+        }))
+        .filter((unit) => unit.unitId !== '');
+
+      /** 展示单元清单（后续「下本 <序号/单元编号>」用）；被拦走编号清单，按单元编号搜的可直下。 */
       const showUnitList = async ({ albumId, albumTitle = '', units, matchedUnitId = null, startedAt, action = 'search', sent = 0 }) => {
-        const list = (Array.isArray(units) ? units : [])
-          .map((unit, index) => ({
-            index: Number(unit?.index) || index + 1,
-            unitId: String(unit?.unitId ?? ''),
-            title: String(unit?.title ?? ''),
-          }))
-          .filter((unit) => unit.unitId !== '');
+        const list = normalizeUnitList(units);
+        const targetAlbum = String(albumId ?? '');
         return showList(buildUnitListText({ albumId, albumTitle, units: list, matchedUnitId }), {
-          choices: { kind: 'units', albumId: String(albumId ?? ''), albumTitle: String(albumTitle ?? ''), units: list },
+          choices: { kind: 'units', albumId: targetAlbum, albumTitle: String(albumTitle ?? ''), units: list },
           startedAt, reason: 'choose_unit', action, sent,
+          numbersText: buildUnitListNumbersText({ albumId: targetAlbum, units: list, matchedUnitId }),
+          numbersCount: Math.min(list.length, UNIT_LIST_LIMIT),
+          // L2：仅当用户按单元编号搜（matchedUnitId 非空）才直下该单元；否则放弃交固定话术。
+          onBlocked: matchedUnitId ? async () => {
+            const unitKey = String(matchedUnitId);
+            await reply(buildBlockedDirectAck(unitKey));
+            const dl = await sendAlbumPdf(targetAlbum, { unitId: unitKey, titleHint: '', idForName: unitKey });
+            if (dl.ok !== true) return { ok: false, reason: dl.reason ?? 'download_failed', action };
+            if (startedAt !== undefined) state.lastSearchAt = startedAt;
+            clearSearchState();
+            return { ok: true, reason: 'ok', sent: sent + 1, action };
+          } : null,
         });
       };
 
@@ -848,6 +967,34 @@ export async function handleJmCommand({ message, parsed, deps = {} }) {
 
         // 成功时不补任何说明：结果就是文件本身；只有失败才回固定话术。
         return { ok: true, title, bytes: buffer.length };
+      };
+
+      /**
+       * L2 唯一结果直下（1.214.2）：仅在完整清单与编号清单都被审核拦、且要展示的结果行
+       * 恰好 1 条时由调用点触发。解析编号 → 单单元作品直接下整本 PDF；多单元作品改发
+       * 编号单元清单（仍走 showList 的登记/话术），仍被拦才放弃。回执用安全句（只编号无标题）。
+       * 返回 null = 没接住（解析失败等），交回 showList 发固定话术。结果多于 1 条绝不进这里。
+       */
+      const fallbackDirectDownload = async ({ id, startedAt, action = 'search', sent = 0 }) => {
+        const resolved = await resolveNumber(id);
+        if (!resolved.payload || resolved.payload.ok !== true) return null;
+        const album = resolved.payload.album && typeof resolved.payload.album === 'object' ? resolved.payload.album : {};
+        const units = Array.isArray(album.units) ? album.units : [];
+        const targetId = String(album.id || id);
+        if (units.length > 1) {
+          const list = normalizeUnitList(units);
+          // 编号单元清单是不同且更短的文本：直接作为本次主清单发，不再试带标题的完整单元清单。
+          return await showList(buildUnitListNumbersText({ albumId: targetId, units: list, matchedUnitId: null }), {
+            choices: { kind: 'units', albumId: targetId, albumTitle: String(album.title ?? ''), units: list },
+            reason: 'choose_unit', action, sent,
+          });
+        }
+        await reply(buildBlockedDirectAck(targetId));
+        const dl = await sendAlbumPdf(targetId, { unitId: null, titleHint: '', idForName: targetId });
+        if (dl.ok !== true) return { ok: false, reason: dl.reason ?? 'download_failed', action };
+        if (startedAt !== undefined) state.lastSearchAt = startedAt;
+        clearSearchState();
+        return { ok: true, reason: 'ok', sent: sent + 1, action };
       };
 
       /**
@@ -1011,6 +1158,11 @@ export async function handleJmCommand({ message, parsed, deps = {} }) {
           results: shown.map((item, index) => ({ rank: index + 1, id: String(item.id), title: String(item.title ?? '') })),
           search: { kind: 'structured', parsed: { ...parsedSearch, page }, page, total: Number(payload.total) || 0, pageSize: shown.length },
           startedAt,
+          numbersText: buildStructuredSearchNumbersText({ results: shown, page, matched: matched.length }),
+          numbersCount: shown.length,
+          onBlocked: shown.length === 1
+            ? () => fallbackDirectDownload({ id: shown[0].id, startedAt, action: 'search' })
+            : null,
         });
       };
 
@@ -1135,6 +1287,12 @@ export async function handleJmCommand({ message, parsed, deps = {} }) {
           })),
           search: { kind: 'keyword', parsed: { ...parsedSearch, page }, page, total: siteTotal, pageSize: count },
           startedAt,
+          numbersText: buildSearchListNumbersText(results, { total: siteTotal, page, pageSize: count }),
+          numbersCount: results.length,
+          // L2 硬边界：要展示的结果行恰好 1 条才直下；多于 1 条绝不自动下载。
+          onBlocked: results.length === 1
+            ? () => fallbackDirectDownload({ id: results[0].id, startedAt, action: 'search' })
+            : null,
         });
       };
 
