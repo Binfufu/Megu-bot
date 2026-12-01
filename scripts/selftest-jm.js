@@ -31,11 +31,16 @@ import { spawn } from 'node:child_process';
 import { DEFAULT_JM_MAX, looksLikeJmAttempt, parseJmCommand, parseJmFuzzyCommand, suggestJmSyntax } from '../src/jm-command.js';
 import {
   DEFAULT_JM_LINES,
+  LIST_BLOCKED_NOTICE,
+  buildBlockedDirectAck,
   buildDownloadAck,
   buildJmFormatHint,
   buildJmParseFailureReply,
   buildSearchListText,
+  buildSearchListNumbersText,
+  buildStructuredSearchNumbersText,
   buildUnitListText,
+  buildUnitListNumbersText,
   handleJmCommand,
 } from '../src/jm-service.js';
 import { parseJmArgs, runJmFetch } from './jm-fetch-one.mjs';
@@ -1066,10 +1071,14 @@ test('jm-service:结构化检索按作者/标签/标题/原作/角色选 mode，
   });
 });
 
-const BLOCKED_LIST_NOTICE = '抱歉，这份清单没法发。如果你知道编号，可以直接用「下本 <编号>」。';
+// 1.214.2：固定话术常量改由服务层导出（单一来源）；测试沿用本地别名。
+const BLOCKED_LIST_NOTICE = LIST_BLOCKED_NOTICE;
 const listModerationError = (code = 40034006) => Object.assign(new Error('QQ 拒绝发送'), { code });
 
-test('jm-service:结构化清单遇 40034006 仅发送固定提示，回话串行且不复用已送达分片的 seq', async () => {
+// 【有意更新 1.214.2】旧断言钉「结构化被拦只发固定提示（2 次尝试）」；新阶梯是
+// 完整→编号→（唯一结果直下）→固定话术。本例两级清单都被拦、且 resolve 失败放弃直下，
+// 故送达仍只有 working+话术，但尝试变成 4 次（working/完整/编号/话术），seq 逐槽推进。
+test('jm-service:结构化清单两级被拦 → 编号清单不含标题、回话串行且不复用已送达分片的 seq', async () => {
   await withTemp(async (dir) => {
     const group = 'g-jm-structured-blocked';
     const events = [];
@@ -1085,7 +1094,10 @@ test('jm-service:结构化清单遇 40034006 仅发送固定提示，回话串�
       runFetch: async ({ args }) => {
         const op = args[args.indexOf('--op') + 1];
         if (op === 'search') await new Promise((resolve) => setTimeout(resolve, 5));
-        const data = op === 'health' ? { ok: true, capabilities: ['details'] } : payload;
+        // resolve 回 not_found：唯一结果直下放弃 → 交固定话术（不下载）。
+        const data = op === 'health' ? { ok: true, capabilities: ['details'] }
+          : op === 'resolve' ? { ok: false, reason: 'not_found' }
+          : payload;
         return { code: 0, stdout: JSON.stringify(data), stderr: '', timedOut: false };
       },
       reply: async (text, { startSeq, active, onPassiveSent }) => {
@@ -1098,6 +1110,7 @@ test('jm-service:结构化清单遇 40034006 仅发送固定提示，回话串�
             delivered.push(text);
             return 1; // 现有 reply 注入的数字返回接口继续可用。
           }
+          // 完整与编号清单头都以「本次检查范围内找到」起 → 两级都被拒（模拟平台抽样拦标题）。
           if (text.startsWith('本次检查范围内找到')) {
             onPassiveSent?.(startSeq + 1); // 模拟首块送达、下一块被拒绝。
             throw listModerationError();
@@ -1115,54 +1128,69 @@ test('jm-service:结构化清单遇 40034006 仅发送固定提示，回话串�
     const rejected = await run('搜本 标签:合成标签');
     assert.deepEqual(delivered, [DEFAULT_JM_LINES.working[0], BLOCKED_LIST_NOTICE], '假 reply 确认实际接收的只有回执和固定提示');
     assert.deepEqual(events.map(({ startSeq, active }) => ({ startSeq, active })), [
-      { startSeq: 0, active: false }, { startSeq: 1, active: false }, { startSeq: 2, active: false },
-    ], '兜底占下一可用槽位，不覆盖首个成功分片');
-    assert.equal(peak, 1, '回执、清单和兜底不能并发发送');
-    assert.match(events[1].text, /JM18472 合成清单标题/u);
+      { startSeq: 0, active: false }, { startSeq: 1, active: false },
+      { startSeq: 2, active: false }, { startSeq: 3, active: false },
+    ], '完整/编号/话术各占下一可用槽位，不覆盖首个成功分片');
+    assert.equal(peak, 1, '回执、完整清单、编号清单和话术不能并发发送');
+    assert.match(events[1].text, /JM18472 合成清单标题/u, '第一次尝试是带标题的完整清单');
+    assert.ok(events[2].text.includes('先只发编号'), '第二次尝试是编号清单');
+    assert.ok(events[2].text.includes('JM18472'), '编号清单要带编号');
+    assert.doesNotMatch(events[2].text, /合成清单标题|合成作者|合成标签/u, '编号清单绝不带标题/作者/标签');
+    assert.equal(events[3].text, BLOCKED_LIST_NOTICE, '第三次尝试才是固定话术');
     assert.doesNotMatch(errors.join('\n'), /合成清单标题|合成作者|合成标签|18472/u, '被拒内容不写进发送失败日志');
     assert.deepEqual(rejected, { ok: false, reason: 'list_blocked', sent: 0, action: 'search' });
-    assert.equal((await run('下本 1')).reason, 'ordinal_missing', '部分发送的清单也不可按序号选择');
+    assert.equal((await run('下本 1')).reason, 'ordinal_missing', '两级都没发全的清单不可按序号选择');
     assert.equal(calls.upload.length, 0);
     assert.equal((await run('搜本 标签:合成标签')).reason, 'list_blocked', '未送达不占搜索冷却');
   });
 });
 
-test('jm-service:普通/模糊搜本和单元清单共用出站判据，其他错误不兜底、兜底失败只试一次', async () => {
+// 【有意更新 1.214.2】旧矩阵钉「被拦只试一次兜底（2 次尝试）」；新阶梯把第二次尝试
+// 改成编号清单、第三次才是固定话术。本矩阵按新口径逐案钉死尝试次数/顺序/原因，
+// 并保留「失败清状态后 prepared 清单也不能按序号选/打包」的隔离判据（不放宽）。
+test('jm-service:普通/模糊/单元清单共用出站阶梯 —— 非审核不降级、编号只重试一次、两级都拦才发话术', async () => {
   await withTemp(async (dir) => {
     const list = searchPayload({ results: [{ id: '201', title: '合成甲' }, { id: '202', title: '合成乙' }] });
     const units = resolvePayload({ album: albumPayload({ id: '700', units: [
       { index: 1, unitId: '711', title: '合成单元甲' }, { index: 2, unitId: '722', title: '合成单元乙' },
     ] }) });
     const cases = [
-      { text: '搜本 合成 2', payload: list, error: Object.assign(new Error('上下文提及 40034006'), { code: 40034105 }), attempts: 1 },
-      { text: '搜合成的本子', payload: list, error: listModerationError(), fallbackError: listModerationError(), attempts: 2 },
-      { text: '搜本 700', payload: units, error: listModerationError('40034006'), attempts: 2, delivered: true },
-      { text: '下本 700', payload: units, error: new Error('消息内容违规'), attempts: 1, action: 'download' },
-      { text: '搜本 合成 2', payload: list, attempts: 1 }, // reply 返回 undefined（未发）也不能当成功。
-      { text: '搜本 合成 2', payload: list, error: listModerationError(), attempts: 2 }, // 兜底无输出不是成功。
+      // 非审核错误（40034105）：只试完整清单一次，不降级、不发话术。
+      { text: '搜本 合成 2', payload: list, error: Object.assign(new Error('上下文提及 40034006'), { code: 40034105 }), attempts: 1, reason: 'list_send_failed' },
+      // 完整被拦 + 编号被拦 + 话术未送达：三次尝试，list_blocked。
+      { text: '搜合成的本子', payload: list, error: listModerationError(), fallbackError: listModerationError(), attempts: 3, reason: 'list_blocked' },
+      // 单元清单两级都被拦：三次尝试，list_blocked（matchedUnitId 空，不直下）。
+      { text: '搜本 700', payload: units, error: listModerationError('40034006'), fallbackError: listModerationError('40034006'), attempts: 3, reason: 'list_blocked' },
+      // 下本非审核错误：一次，list_send_failed，action=download。
+      { text: '下本 700', payload: units, error: new Error('消息内容违规'), attempts: 1, reason: 'list_send_failed', action: 'download' },
+      // reply 返回 undefined（未发）不能当成功：一次，list_send_failed。
+      { text: '搜本 合成 2', payload: list, attempts: 1, reason: 'list_send_failed' },
+      // 完整被拦 + 编号返回 undefined（非审核失败）：两次，list_send_failed，不发话术。
+      { text: '搜本 合成 2', payload: list, error: listModerationError(), attempts: 2, reason: 'list_send_failed' },
     ];
-    for (const [i, { text, payload, error, fallbackError, attempts, action = 'search', delivered = false }] of cases.entries()) {
+    for (const [i, { text, payload, error, fallbackError, attempts, reason, action = 'search' }] of cases.entries()) {
       const group = `g-jm-list-send-${i}`;
       const prepared = makeDeps({ dir, groups: [group], payloads: [list] });
       const run = (parsed, deps) => handleJmCommand({ message: message(group), parsed, deps });
       assert.equal((await run(parseJmCommand('搜本 合成 2'), prepared.deps)).ok, true, '预先建立一份可见清单');
       const tried = [];
-      const seen = [];
       const { deps, calls } = makeDeps({
         dir, groups: [group], payloads: [payload],
         reply: async (out, { startSeq, active }) => {
           tried.push({ out, startSeq, active });
           if (tried.length === 1 && error) throw error;
           if (tried.length === 2 && fallbackError) throw fallbackError;
-          if (tried.length === 2 && delivered) { seen.push(out); return 1; }
           return undefined;
         },
       });
       const result = await run(parseJmFuzzyCommand(text) ?? parseJmCommand(text), deps);
       assert.equal(tried.length, attempts, text);
-      if (attempts === 2) assert.deepEqual(tried[1], { out: BLOCKED_LIST_NOTICE, startSeq: 0, active: false });
-      assert.deepEqual(seen, delivered ? [BLOCKED_LIST_NOTICE] : []);
-      assert.deepEqual(result, { ok: false, reason: delivered ? 'list_blocked' : 'list_send_failed', sent: 0, action });
+      assert.deepEqual(result, { ok: false, reason, sent: 0, action }, text);
+      // 第二次尝试（若有）必须是编号清单，绝不是被拒原文重发。
+      if (attempts >= 2) assert.ok(tried[1].out.includes('先只发编号'), `${text}：第二次是编号清单`);
+      if (attempts === 3) assert.equal(tried[2].out, BLOCKED_LIST_NOTICE, `${text}：两级都拦才发固定话术`);
+      // 完整清单只尝试一次（被拒原文绝不重发）。
+      assert.equal(tried.filter((t) => !t.out.includes('先只发编号') && t.out !== BLOCKED_LIST_NOTICE).length, 1, text);
       assert.equal((await run(parseJmCommand('下本 1'), prepared.deps)).reason, 'ordinal_missing');
       assert.equal((await run(parseJmCommand('整本打包'), prepared.deps)).reason, 'no_units');
       assert.equal(prepared.calls.fetch.length, 1, '失败清单不能触发任何序号下载或打包，也不能落回旧清单');
@@ -1170,6 +1198,205 @@ test('jm-service:普通/模糊搜本和单元清单共用出站判据，其他�
       assert.equal(calls.send.length, 0);
     }
   });
+});
+
+// ---------------------------------------------------------------------------
+// ③-b 清单被拦降级阶梯（1.214.2，D355）：完整→编号→唯一结果直下→固定话术
+// ---------------------------------------------------------------------------
+
+test('jm-service:[a] 完整清单被拦→编号清单送达(无标题/关键词)，下本1真下载、下一页可用、不刷新冷却', async () => {
+  await withTemp(async (dir) => {
+    let clock = 1_700_000_000_000;
+    const fixture = makePagingFixture(dir, 'g-num-a', { pages: PAGING_PAGES, total: 12, cooldownMs: 5000, now: () => clock });
+    fixture.deps.reply = async (text) => {
+      fixture.calls.reply.push(text);
+      // 只拦带标题的完整清单（头以「搜到」起）；编号清单放行。
+      if (text.includes('搜到')) { const e = new Error('moderation'); e.code = 40034006; throw e; }
+      return 1;
+    };
+    const first = await fixture.run('搜本 全彩');
+    assert.equal(first.ok, true, '编号清单送达即算成功');
+    const numbersText = fixture.calls.reply.at(-1);
+    assert.ok(numbersText.includes('先只发编号'), numbersText);
+    assert.ok(numbersText.includes('1. JM101') && numbersText.includes('5. JM105'), '序号与完整清单同口径');
+    assert.ok(numbersText.includes('下一页'), '保留翻页提示');
+    assert.doesNotMatch(numbersText, /甲|乙|丙|丁|戊|全彩/u, '编号清单绝不带标题/搜索关键词');
+    assert.equal(fixture.calls.upload.length, 0, '编号清单送达本身不下载');
+
+    // 编号清单登记了 lastResults → 下本 1 真触发下载。
+    const dl = await fixture.run('下本 1');
+    assert.equal(dl.ok, true);
+    assert.equal(fixture.calls.upload.length, 1);
+    assert.ok(fixture.calls.upload[0].fileName.includes('JM101'), fixture.calls.upload[0].fileName);
+
+    // 编号清单登记了 lastSearch → 下一页可用（第 2 页完整清单同样被拦，改发编号）。
+    const next = await fixture.run('下一页');
+    assert.equal(next.ok, true);
+    assert.ok(fixture.calls.reply.at(-1).includes('6. JM201'), '全局序号第 2 页从 6 起');
+    assert.ok(fixture.calls.reply.at(-1).includes('第2页'));
+
+    // 编号送达不刷新冷却：时钟只推进 1s（<5s 冷却）立即再搜，不应被冷却拦。
+    clock += 1000;
+    const again = await fixture.run('搜本 别的');
+    assert.notEqual(again.reason, 'cooldown', '编号清单送达不记 lastSearchAt');
+    assert.equal(again.ok, true);
+  });
+});
+
+test('jm-service:[b] 编号清单也被拦→只 完整+编号+话术 三次尝试，不循环、清状态、无下载', async () => {
+  await withTemp(async (dir) => {
+    const group = 'g-num-b';
+    const tried = [];
+    const { deps, calls } = makeDeps({
+      dir, groups: [group], cooldownMs: 5000,
+      payloads: [searchPayload({ results: [{ id: '301', title: '合成甲' }, { id: '302', title: '合成乙' }], total: 2 })],
+    });
+    deps.reply = async (text) => {
+      tried.push(text);
+      if (text.includes('搜到') || text.includes('先只发编号')) { const e = new Error('moderation'); e.code = 40034006; throw e; }
+      return 1;
+    };
+    const result = await handleJmCommand({ message: message(group), parsed: parseJmCommand('搜本 合成'), deps });
+    assert.equal(tried.length, 3, '完整+编号+话术，恰好三次，不循环');
+    assert.ok(tried[0].includes('搜到'));
+    assert.ok(tried[1].includes('先只发编号'));
+    assert.equal(tried[2], LIST_BLOCKED_NOTICE);
+    assert.deepEqual(result, { ok: false, reason: 'list_blocked', sent: 0, action: 'search' });
+    assert.equal(calls.upload.length, 0, '多于 1 条绝不自动下载');
+    assert.equal(calls.fetch.length, 1, '失败后不再重试搜索');
+    const after = await handleJmCommand({ message: message(group), parsed: parseJmCommand('下本 1'), deps });
+    assert.equal(after.reason, 'ordinal_missing', '两级都失败 → 状态清空');
+  });
+});
+
+test('jm-service:[c] 唯一结果且两级都被拦→真调用下载(假 upload/send)，回执不含标题', async () => {
+  await withTemp(async (dir) => {
+    const group = 'g-num-c';
+    const pdfFile = makePdfFile(dir, '401');
+    const { deps, calls } = makeDeps({
+      dir, groups: [group],
+      payloads: [
+        // total=5 但只展示 1 行 → 不触发 autoSingle，走清单；两级被拦后 L2 直下。
+        searchPayload({ results: [{ id: '401', title: '合成唯一' }], total: 5 }),
+        resolvePayload({ album: albumPayload({ id: '401', title: '合成唯一' }) }),
+        downloadPayload({ id: '401', title: '合成唯一' }),
+        pdfPayload({ id: '401', file: pdfFile }),
+      ],
+    });
+    deps.reply = async (text) => {
+      calls.reply.push(text);
+      if (text.includes('搜到') || text.includes('先只发编号')) { const e = new Error('moderation'); e.code = 40034006; throw e; }
+      return 1;
+    };
+    const result = await handleJmCommand({ message: message(group), parsed: parseJmCommand('搜本 合成'), deps });
+    assert.equal(result.ok, true);
+    assert.equal(result.sent, 1);
+    assert.equal(calls.fetch.length, 4, 'search→resolve→download→pdf');
+    assert.equal(calls.upload.length, 1);
+    assert.equal(calls.upload[0].fileName, 'JM401.pdf');
+    assert.equal(calls.send.length, 1);
+    const ack = calls.reply.find((t) => t.includes('清单被拦'));
+    assert.equal(ack, buildBlockedDirectAck('401'), '直下回执用安全句');
+    assert.doesNotMatch(ack, /合成唯一/u, '直下回执不含标题');
+    assert.ok(!calls.reply.some((t) => t === LIST_BLOCKED_NOTICE), '直下成功不发固定话术');
+  });
+});
+
+test('jm-service:[d] 单元清单被拦→编号单元清单送达且下本1可用；按单元编号搜两级被拦→直下该单元', async () => {
+  await withTemp(async (dir) => {
+    const units = [{ index: 1, unitId: '9001', title: '第1话' }, { index: 2, unitId: '9002', title: '第2话' }];
+    // 场景一：搜作品编号（matchedUnitId 空）→ 完整单元清单被拦、编号单元清单送达。
+    const g1 = 'g-num-d1';
+    const f1 = makePdfFile(dir, '9001');
+    const made1 = makeDeps({
+      dir, groups: [g1],
+      payloads: [
+        resolvePayload({ album: albumPayload({ id: '900', title: '合成作品', units }) }),
+        downloadPayload({ id: '900', unit: '9001', title: '第1话' }),
+        pdfPayload({ id: '900', unit: '9001', file: f1 }),
+      ],
+    });
+    made1.deps.reply = async (text) => {
+      made1.calls.reply.push(text);
+      if (text.includes('合成作品') || text.includes('第1话') || text.includes('第2话')) { const e = new Error('m'); e.code = 40034006; throw e; }
+      return 1;
+    };
+    const run1 = (text) => handleJmCommand({ message: message(g1), parsed: parseJmCommand(text), deps: made1.deps });
+    const r1 = await run1('搜本 900');
+    assert.equal(r1.ok, true);
+    const numText = made1.calls.reply.at(-1);
+    assert.ok(numText.includes('先只发编号') && numText.includes('1. JM9001') && numText.includes('2. JM9002'), numText);
+    assert.doesNotMatch(numText, /合成作品|第1话|第2话/u, '编号单元清单不含作品名/单元标题');
+    assert.equal(made1.calls.upload.length, 0);
+    const d1 = await run1('下本 1');
+    assert.equal(d1.ok, true, '编号单元清单登记后下本1可用');
+    assert.equal(made1.calls.upload.length, 1);
+    assert.ok(made1.calls.upload[0].fileName.includes('JM9001'));
+
+    // 场景二：搜单元编号（matchedUnitId 非空）→ 两级都被拦 → 直下该单元。
+    const g2 = 'g-num-d2';
+    const f2 = makePdfFile(dir, '9002');
+    const made2 = makeDeps({
+      dir, groups: [g2],
+      payloads: [
+        resolvePayload({ kind: 'photo', album: albumPayload({ id: '900', title: '合成作品', units }), matchedUnit: { unitId: '9002', title: '第2话' } }),
+        downloadPayload({ id: '900', unit: '9002', title: '第2话' }),
+        pdfPayload({ id: '900', unit: '9002', file: f2 }),
+      ],
+    });
+    made2.deps.reply = async (text) => {
+      made2.calls.reply.push(text);
+      // 完整与编号单元清单头都含「单元本」→ 两级都拦。
+      if (text.includes('单元本')) { const e = new Error('m'); e.code = 40034006; throw e; }
+      return 1;
+    };
+    const r2 = await handleJmCommand({ message: message(g2), parsed: parseJmCommand('搜本 9002'), deps: made2.deps });
+    assert.equal(r2.ok, true);
+    assert.equal(r2.sent, 1);
+    assert.equal(made2.calls.upload.length, 1);
+    assert.ok(made2.calls.upload[0].fileName.includes('JM9002'));
+    const ack2 = made2.calls.reply.find((t) => t.includes('清单被拦'));
+    assert.equal(ack2, buildBlockedDirectAck('9002'));
+    assert.doesNotMatch(ack2, /合成作品|第2话/u);
+    assert.ok(!made2.calls.reply.some((t) => t === LIST_BLOCKED_NOTICE));
+  });
+});
+
+test('jm-service:[e] 正常清单零变化 —— 只发一条完整清单、无编号/话术，冷却照旧', async () => {
+  await withTemp(async (dir) => {
+    const group = 'g-num-e';
+    const { deps, calls } = makeDeps({
+      dir, groups: [group], cooldownMs: 5000,
+      payloads: [searchPayload({ results: [{ id: '501', title: '合成甲' }, { id: '502', title: '合成乙' }], total: 2 })],
+    });
+    const run = (text) => handleJmCommand({ message: message(group), parsed: parseJmCommand(text), deps });
+    const r = await run('搜本 合成');
+    assert.equal(r.ok, true);
+    assert.equal(calls.reply.length, 1, '正常清单只发一条，无额外编号/话术');
+    assert.ok(calls.reply[0].includes('搜到2本'));
+    assert.ok(calls.reply[0].includes('1. JM501 合成甲'));
+    assert.ok(!calls.reply[0].includes('先只发编号'));
+    assert.equal(calls.upload.length, 0);
+    // 正常成功仍刷新冷却：同一时钟立即再搜被拦。
+    const r2 = await run('搜本 别的');
+    assert.equal(r2.reason, 'cooldown', '正常清单送达照旧记冷却');
+  });
+});
+
+test('jm-service:[f] 编号清单 builder 契约（负对照锚）—— 只含序号/JM编号/提示，与完整清单是不同文本', () => {
+  const results = [{ id: '601', title: '敏感标题甲', authors: ['敏感作者'], tags: ['敏感标签'] }];
+  const kw = buildSearchListNumbersText(results, { total: 9, page: 2, pageSize: 5 });
+  assert.ok(kw.includes('6. JM601'), '全局序号第 2 页从 6 起');
+  assert.ok(kw.includes('先只发编号'));
+  assert.doesNotMatch(kw, /敏感标题甲|敏感作者|敏感标签/u);
+  assert.notEqual(kw, buildSearchListText(results, { total: 9, page: 2, pageSize: 5 }), '编号清单≠被拒原文');
+  const st = buildStructuredSearchNumbersText({ results, page: 1, matched: 1 });
+  assert.ok(st.includes('1. JM601'));
+  assert.doesNotMatch(st, /敏感标题甲|敏感作者|敏感标签/u);
+  const un = buildUnitListNumbersText({ albumId: '900', units: [{ index: 1, unitId: '9001', title: '敏感单元' }], matchedUnitId: '9001' });
+  assert.ok(un.includes('1. JM9001'));
+  assert.ok(un.includes('你要的是第 1 个单元'));
+  assert.doesNotMatch(un, /敏感单元/u);
 });
 
 test('jm-service:结构化检索旧边车无 details 能力→拒绝；0 命中说明检查范围', async () => {
@@ -2393,15 +2620,17 @@ test('jm-service:翻页状态只认本群 —— 别群/没搜过/单元清单/�
     assert.ok(multi.calls.reply.at(-1).includes('单元本'), '应先给单元清单');
     const afterUnits = await handleJmCommand({ message: message('g-page-multi'), parsed: parseJmCommand('下一页'), deps: multi.deps });
     assert.equal(afterUnits.reason, 'no_search', '单元清单不是可翻页的搜索');
-    // 清单被 QQ 拒绝（40034006）→ 快照清掉，不能按序号选也不能翻页。
+    // 【有意更新 1.214.2】完整与编号清单都被 QQ 拒绝（40034006）→ 快照清掉，不能翻页。
+    // （只拦完整、编号送达时仍可翻页，见「编号清单送达」专用例；这里钉两级都拦的清空口径。）
     const blocked = makePagingFixture(dir, 'g-page-blocked', { pages: PAGING_PAGES, total: 12 });
     blocked.deps.reply = async (text) => {
       blocked.calls.reply.push(text);
-      if (text.includes('搜到')) { const err = new Error('moderation'); err.code = 40034006; throw err; }
+      if (text.includes('搜到') || text.includes('先只发编号')) { const err = new Error('moderation'); err.code = 40034006; throw err; }
       return 1;
     };
     const blockedResult = await blocked.run('搜本 全彩');
     assert.equal(blockedResult.ok, false);
+    assert.equal(blockedResult.reason, 'list_blocked');
     const afterBlocked = await blocked.run('下一页');
     assert.equal(afterBlocked.reason, 'no_search');
   });
