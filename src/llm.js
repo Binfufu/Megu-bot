@@ -457,15 +457,41 @@ export function createLlmClient(options) {
    * @param {Array<string|{url: string}>|undefined} images
    */
   const IMAGE_GROUNDING_NOTE = '（上面这些是本轮对话真实附带的图片。用户问到图片的内容、颜色、文字、数量时，必须以这些图片为准作答；它们与你记忆或历史里的任何旧图无关，也不许用记忆里的旧图回答。）';
-  function withImages(messages, images) {
+  /**
+   * 带 images 的一轮:把图片挂到**最后一条 user 消息**上(OpenAI 兼容多模态形状)。
+   *
+   * `labels`(群聊锚点第一版,2026-12-09)= **逐张**贴在图后面的来源标签。
+   * ⚠️ 标签**不能**塞进 `imageBlocks`(`normalizeLlmImages` 对非图片条目直接抛),
+   *    所以只能走这个独立参数;`labels` 为空/未给时行为与以前**逐字相同**。
+   * ⚠️ `labels` 长度与图数不一致 → **响亮抛错**(宁可这一轮炸,也不许标签串位)。
+   */
+  function withImages(messages, images, labels = null) {
     const normalized = normalizeLlmImages(images);
-    if (normalized.length === 0) return messages;
+    if (normalized.length === 0) {
+      if (Array.isArray(labels) && labels.length > 0) {
+        throw new Error('llm.chat: imageLabels 给了但这一轮没有图片(标签会悬空)');
+      }
+      return messages;
+    }
+    if (labels !== null && labels !== undefined) {
+      if (!Array.isArray(labels)) throw new Error('llm.chat: imageLabels 需是数组');
+      if (labels.length !== normalized.length) {
+        throw new Error(`llm.chat: imageLabels 数量(${labels.length})与图片数量(${normalized.length})不一致`);
+      }
+    }
     const out = messages.map((m) => ({ ...m }));
     for (let i = out.length - 1; i >= 0; i -= 1) {
       if (out[i].role === 'user') {
+        const withLabel = (url, index) => {
+          const block = { type: 'image_url', image_url: { url } };
+          const label = Array.isArray(labels) ? labels[index] : null;
+          return typeof label === 'string' && label !== ''
+            ? [block, { type: 'text', text: label }]
+            : [block];
+        };
         out[i].content = [
           ...(Array.isArray(out[i].content) ? out[i].content : [{ type: 'text', text: String(out[i].content ?? '') }]),
-          ...normalized.map(url => ({ type: 'image_url', image_url: { url } })),
+          ...normalized.flatMap((url, index) => withLabel(url, index)),
           { type: 'text', text: IMAGE_GROUNDING_NOTE },
         ];
         return out;
@@ -507,7 +533,7 @@ export function createLlmClient(options) {
         // 排队的是"请求"不是"通道":N+1 次调用共用一个并发上限,防打爆 RPM。
         // images 只在进队前挂一次(重试也用同一份多模态 body,不重复挂)。
         checkCancelled();
-        const finalMessages = withImages(messages, callOptions.images);
+        const finalMessages = withImages(messages, callOptions.images, callOptions.imageLabels);
         return await run(finalMessages, attempt);
       } catch (error) {
         checkCancelled(); // caller cancellation is terminal, never a retryable network failure

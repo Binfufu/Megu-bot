@@ -385,7 +385,7 @@ export const HEALTH_STATE = Object.freeze({
 export const HEALTH_BACKGROUND_DETAILS = Object.freeze(['chronic', 'mental', 'serious']);
 
 /** 症状词后面跟这些 = 本人说已经好了(而不是"还在疼")。 */
-const HEALTH_RECOVERY_AFTER = /(已经|早就|终于)?(好了|好多了|不疼了|不痛了|没事了|没了|缓解|痊愈|治好了|过去了)/;
+const HEALTH_RECOVERY_AFTER = /(已经|早就|终于)?(好了|不疼了|不痛了|没事了|没了|痊愈|治好了|过去了)/;
 /** 症状词前面跟这些 = 否定(我没有胃疼 / 我不胃疼了)。 */
 const HEALTH_NEGATION_BEFORE = /(不|没|没有|无|不是|不再|并不)$/;
 /**
@@ -393,6 +393,7 @@ const HEALTH_NEGATION_BEFORE = /(不|没|没有|无|不是|不再|并不)$/;
  * (「我胃已经不疼了」里没有「胃疼」这两个连续字,旧的 includes 永远抽不到。)
  */
 const BODY_RECOVERY = Object.freeze([
+  { re: /^(?:我|俺|咱)?(?:现在|今天|昨天)?(?:已经|终于|早就)?(?:退烧了|烧退了|烧已经退了)[啊呀啦！!。，,\s]*$/u, value: '发烧', detail: 'short' },
   { re: /胃(也|都|已经|现在|早就|一直)?(不|不再)(疼|痛|难受)/, value: '胃疼', detail: 'short' },
   { re: /(肚子|腹)(也|都|已经|现在|早就|一直)?(不|不再)(疼|痛|难受)/, value: '肚子疼', detail: 'short' },
   { re: /头(也|都|已经|现在|早就|一直)?(不|不再)(疼|痛)/, value: '头疼', detail: 'short' },
@@ -425,7 +426,7 @@ const THIRD_PARTY_OWNER = /(我的?|我家的?)(妈|妈妈|爸|爸爸|哥|哥哥
 /** 一小句里,症状词前面**最近的那个代词**是谁 —— 决定这条该挂谁头上。 */
 function subjectNear(clause, index) {
   const before = clause.slice(0, index);
-  if (THIRD_PARTY_OWNER.test(before)) return 'other';
+  if (THIRD_PARTY_OWNER.test(before) || /^(?:班长|老师|同学|室友|朋友)(?:今天|昨天|也|又|还在)?$/u.test(before)) return 'other';
   let last = null;
   for (const match of before.matchAll(PRONOUNS)) last = match[0];
   if (last === null) return 'unknown';
@@ -502,7 +503,7 @@ export function extractHealthSignals(text) {
         });
       }
     }
-    if (!matched && !question && GENERIC_HEALTH_CLAUSE.test(clause) && GENERIC_HEALTH_ANCHOR.test(clause)) {
+    if (!matched && !question && !clause.includes('好多了') && GENERIC_HEALTH_CLAUSE.test(clause) && GENERIC_HEALTH_ANCHOR.test(clause)) {
       const recovery = /(好了|好多了|不疼了|不痛了|没事了|缓解|痊愈)/.test(clause);
       out.generic = out.generic ?? (recovery ? 'recovery' : 'denial');
       if (out.genericBody === false) {

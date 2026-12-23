@@ -1,0 +1,7966 @@
+{
+  "schemaVersion": 1,
+  "unicodeVersion": "17.0",
+  "entries": [
+    {
+      "id": "emoji-1f62d",
+      "glyph": "😭",
+      "codepoints": "U+1F62D",
+      "name": "loudly crying face",
+      "aliases": [
+        "loudly crying face",
+        "夸张的哭",
+        "哭崩"
+      ],
+      "rank": 1,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "sadness",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "夸张的哭/崩溃（玩梗）",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief",
+            "serious-comfort"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f621",
+      "glyph": "😡",
+      "codepoints": "U+1F621",
+      "name": "enraged face",
+      "aliases": [
+        "enraged face",
+        "气鼓鼓"
+      ],
+      "rank": 2,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "玩笑式抗议/气鼓鼓（不对人发火）",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "conflict",
+            "anger-at-person",
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f6eb",
+      "glyph": "🛫",
+      "codepoints": "U+1F6EB",
+      "name": "airplane departure",
+      "aliases": [
+        "airplane departure",
+        "出发/起飞"
+      ],
+      "rank": 3,
+      "enabled": false,
+      "review": "canonical",
+      "reason": "用法标注为「仅明确话题时使用」；是否启用由主人决定，本轮不启用",
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "topic-bound",
+          "label": "出发/起飞",
+          "requiresTopic": true,
+          "topicHint": "出发、起飞、赶行程",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f44a",
+      "glyph": "👊",
+      "codepoints": "U+1F44A",
+      "name": "oncoming fist",
+      "aliases": [
+        "oncoming fist"
+      ],
+      "rank": 4,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f92a",
+      "glyph": "🤪",
+      "codepoints": "U+1F92A",
+      "name": "zany face",
+      "aliases": [
+        "zany face",
+        "搞怪"
+      ],
+      "rank": 5,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tease",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "搞怪/发疯",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f60b",
+      "glyph": "😋",
+      "codepoints": "U+1F60B",
+      "name": "face savoring food",
+      "aliases": [
+        "face savoring food",
+        "好吃"
+      ],
+      "rank": 6,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "好吃/满足",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f7e8",
+      "glyph": "🟨",
+      "codepoints": "U+1F7E8",
+      "name": "yellow square",
+      "aliases": [
+        "yellow square"
+      ],
+      "rank": 7,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f98c",
+      "glyph": "🦌",
+      "codepoints": "U+1F98C",
+      "name": "deer",
+      "aliases": [
+        "deer"
+      ],
+      "rank": 8,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f631",
+      "glyph": "😱",
+      "codepoints": "U+1F631",
+      "name": "face screaming in fear",
+      "aliases": [
+        "face screaming in fear",
+        "惊吓"
+      ],
+      "rank": 9,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "surprise",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "惊吓/震惊",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-270c-1f3fb",
+      "glyph": "✌🏻",
+      "codepoints": "U+270C U+1F3FB",
+      "name": "victory hand: light skin tone",
+      "aliases": [
+        "victory hand: light skin tone"
+      ],
+      "rank": 10,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f929",
+      "glyph": "🤩",
+      "codepoints": "U+1F929",
+      "name": "star-struck",
+      "aliases": [
+        "star-struck",
+        "星星眼"
+      ],
+      "rank": 11,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "星星眼/兴奋",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f64f",
+      "glyph": "🙏",
+      "codepoints": "U+1F64F",
+      "name": "folded hands",
+      "aliases": [
+        "folded hands"
+      ],
+      "rank": 12,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f7eb",
+      "glyph": "🟫",
+      "codepoints": "U+1F7EB",
+      "name": "brown square",
+      "aliases": [
+        "brown square"
+      ],
+      "rank": 13,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f441-fe0f",
+      "glyph": "👁️",
+      "codepoints": "U+1F441 U+FE0F",
+      "name": "eye",
+      "aliases": [
+        "eye"
+      ],
+      "rank": 14,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9b5",
+      "glyph": "🦵",
+      "codepoints": "U+1F9B5",
+      "name": "leg",
+      "aliases": [
+        "leg"
+      ],
+      "rank": 15,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4aa-1f3fb",
+      "glyph": "💪🏻",
+      "codepoints": "U+1F4AA U+1F3FB",
+      "name": "flexed biceps: light skin tone",
+      "aliases": [
+        "flexed biceps: light skin tone"
+      ],
+      "rank": 16,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f607",
+      "glyph": "😇",
+      "codepoints": "U+1F607",
+      "name": "smiling face with halo",
+      "aliases": [
+        "smiling face with halo",
+        "装乖"
+      ],
+      "rank": 17,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "装乖/无辜",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f602",
+      "glyph": "😂",
+      "codepoints": "U+1F602",
+      "name": "face with tears of joy",
+      "aliases": [
+        "face with tears of joy",
+        "笑出泪"
+      ],
+      "rank": 18,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "笑出泪",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f45e",
+      "glyph": "👞",
+      "codepoints": "U+1F45E",
+      "name": "man’s shoe",
+      "aliases": [
+        "man’s shoe"
+      ],
+      "rank": 19,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f626",
+      "glyph": "😦",
+      "codepoints": "U+1F626",
+      "name": "frowning face with open mouth",
+      "aliases": [
+        "frowning face with open mouth",
+        "糟了"
+      ],
+      "rank": 20,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "surprise",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "糟了/惊讶",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f7e6",
+      "glyph": "🟦",
+      "codepoints": "U+1F7E6",
+      "name": "blue square",
+      "aliases": [
+        "blue square"
+      ],
+      "rank": 21,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26aa",
+      "glyph": "⚪",
+      "codepoints": "U+26AA",
+      "name": "white circle",
+      "aliases": [
+        "white circle"
+      ],
+      "rank": 22,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2764-fe0f",
+      "glyph": "❤️",
+      "codepoints": "U+2764 U+FE0F",
+      "name": "red heart",
+      "aliases": [
+        "red heart"
+      ],
+      "rank": 23,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f914",
+      "glyph": "🤔",
+      "codepoints": "U+1F914",
+      "name": "thinking face",
+      "aliases": [
+        "thinking face",
+        "思考"
+      ],
+      "rank": 24,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "思考/琢磨",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f44d",
+      "glyph": "👍",
+      "codepoints": "U+1F44D",
+      "name": "thumbs up",
+      "aliases": [
+        "thumbs up"
+      ],
+      "rank": 25,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f44c",
+      "glyph": "👌",
+      "codepoints": "U+1F44C",
+      "name": "OK hand",
+      "aliases": [
+        "OK hand"
+      ],
+      "rank": 26,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f409",
+      "glyph": "🐉",
+      "codepoints": "U+1F409",
+      "name": "dragon",
+      "aliases": [
+        "dragon"
+      ],
+      "rank": 27,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f590-1f3fb",
+      "glyph": "🖐🏻",
+      "codepoints": "U+1F590 U+1F3FB",
+      "name": "hand with fingers splayed: light skin tone",
+      "aliases": [
+        "hand with fingers splayed: light skin tone"
+      ],
+      "rank": 28,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9b6",
+      "glyph": "🦶",
+      "codepoints": "U+1F9B6",
+      "name": "foot",
+      "aliases": [
+        "foot"
+      ],
+      "rank": 29,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f604",
+      "glyph": "😄",
+      "codepoints": "U+1F604",
+      "name": "grinning face with smiling eyes",
+      "aliases": [
+        "grinning face with smiling eyes",
+        "开心"
+      ],
+      "rank": 30,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "开心",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f525",
+      "glyph": "🔥",
+      "codepoints": "U+1F525",
+      "name": "fire",
+      "aliases": [
+        "fire"
+      ],
+      "rank": 31,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f975",
+      "glyph": "🥵",
+      "codepoints": "U+1F975",
+      "name": "hot face",
+      "aliases": [
+        "hot face",
+        "热"
+      ],
+      "rank": 32,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "热/上火",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f60e",
+      "glyph": "😎",
+      "codepoints": "U+1F60E",
+      "name": "smiling face with sunglasses",
+      "aliases": [
+        "smiling face with sunglasses",
+        "墨镜"
+      ],
+      "rank": 33,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "墨镜/酷",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f40d",
+      "glyph": "🐍",
+      "codepoints": "U+1F40D",
+      "name": "snake",
+      "aliases": [
+        "snake"
+      ],
+      "rank": 34,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f913",
+      "glyph": "🤓",
+      "codepoints": "U+1F913",
+      "name": "nerd face",
+      "aliases": [
+        "nerd face",
+        "学霸"
+      ],
+      "rank": 35,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "学霸/书呆",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f970",
+      "glyph": "🥰",
+      "codepoints": "U+1F970",
+      "name": "smiling face with hearts",
+      "aliases": [
+        "smiling face with hearts"
+      ],
+      "rank": 36,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f620",
+      "glyph": "😠",
+      "codepoints": "U+1F620",
+      "name": "angry face",
+      "aliases": [
+        "angry face",
+        "生气"
+      ],
+      "rank": 37,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "生气（玩梗）",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "conflict",
+            "anger-at-person",
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-26a1",
+      "glyph": "⚡",
+      "codepoints": "U+26A1",
+      "name": "high voltage",
+      "aliases": [
+        "high voltage"
+      ],
+      "rank": 38,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f34b",
+      "glyph": "🍋",
+      "codepoints": "U+1F34B",
+      "name": "lemon",
+      "aliases": [
+        "lemon"
+      ],
+      "rank": 39,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-274c",
+      "glyph": "❌",
+      "codepoints": "U+274C",
+      "name": "cross mark",
+      "aliases": [
+        "cross mark"
+      ],
+      "rank": 40,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f628",
+      "glyph": "😨",
+      "codepoints": "U+1F628",
+      "name": "fearful face",
+      "aliases": [
+        "fearful face",
+        "害怕"
+      ],
+      "rank": 41,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "害怕/紧张",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f977",
+      "glyph": "🥷",
+      "codepoints": "U+1F977",
+      "name": "ninja",
+      "aliases": [
+        "ninja"
+      ],
+      "rank": 42,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f251",
+      "glyph": "🉑",
+      "codepoints": "U+1F251",
+      "name": "Japanese “acceptable” button",
+      "aliases": [
+        "Japanese “acceptable” button"
+      ],
+      "rank": 43,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f7ea",
+      "glyph": "🟪",
+      "codepoints": "U+1F7EA",
+      "name": "purple square",
+      "aliases": [
+        "purple square"
+      ],
+      "rank": 44,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-270a",
+      "glyph": "✊",
+      "codepoints": "U+270A",
+      "name": "raised fist",
+      "aliases": [
+        "raised fist"
+      ],
+      "rank": 45,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f483",
+      "glyph": "💃",
+      "codepoints": "U+1F483",
+      "name": "woman dancing",
+      "aliases": [
+        "woman dancing"
+      ],
+      "rank": 46,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f624",
+      "glyph": "😤",
+      "codepoints": "U+1F624",
+      "name": "face with steam from nose",
+      "aliases": [
+        "face with steam from nose",
+        "哼"
+      ],
+      "rank": 47,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "哼/不服气",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "conflict",
+            "anger-at-person"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f62b",
+      "glyph": "😫",
+      "codepoints": "U+1F62B",
+      "name": "tired face",
+      "aliases": [
+        "tired face",
+        "累瘫"
+      ],
+      "rank": 48,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tired",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "累瘫/疲惫",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f414",
+      "glyph": "🐔",
+      "codepoints": "U+1F414",
+      "name": "chicken",
+      "aliases": [
+        "chicken"
+      ],
+      "rank": 49,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a5",
+      "glyph": "💥",
+      "codepoints": "U+1F4A5",
+      "name": "collision",
+      "aliases": [
+        "collision"
+      ],
+      "rank": 50,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a9",
+      "glyph": "💩",
+      "codepoints": "U+1F4A9",
+      "name": "pile of poo",
+      "aliases": [
+        "pile of poo"
+      ],
+      "rank": 51,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f52a",
+      "glyph": "🔪",
+      "codepoints": "U+1F52A",
+      "name": "kitchen knife",
+      "aliases": [
+        "kitchen knife"
+      ],
+      "rank": 52,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f923",
+      "glyph": "🤣",
+      "codepoints": "U+1F923",
+      "name": "rolling on the floor laughing",
+      "aliases": [
+        "rolling on the floor laughing",
+        "笑到打滚"
+      ],
+      "rank": 53,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "笑到打滚",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f630",
+      "glyph": "😰",
+      "codepoints": "U+1F630",
+      "name": "anxious face with sweat",
+      "aliases": [
+        "anxious face with sweat",
+        "紧张冒汗"
+      ],
+      "rank": 54,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "紧张冒汗",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-267f",
+      "glyph": "♿",
+      "codepoints": "U+267F",
+      "name": "wheelchair symbol",
+      "aliases": [
+        "wheelchair symbol"
+      ],
+      "rank": 55,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f351",
+      "glyph": "🍑",
+      "codepoints": "U+1F351",
+      "name": "peach",
+      "aliases": [
+        "peach"
+      ],
+      "rank": 56,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f60f",
+      "glyph": "😏",
+      "codepoints": "U+1F60F",
+      "name": "smirking face",
+      "aliases": [
+        "smirking face",
+        "坏笑"
+      ],
+      "rank": 57,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "坏笑/得意",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "mocking-person"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f237-fe0f",
+      "glyph": "🈷️",
+      "codepoints": "U+1F237 U+FE0F",
+      "name": "Japanese “monthly amount” button",
+      "aliases": [
+        "Japanese “monthly amount” button"
+      ],
+      "rank": 58,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2705",
+      "glyph": "✅",
+      "codepoints": "U+2705",
+      "name": "check mark button",
+      "aliases": [
+        "check mark button"
+      ],
+      "rank": 59,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f92c",
+      "glyph": "🤬",
+      "codepoints": "U+1F92C",
+      "name": "face with symbols on mouth",
+      "aliases": [
+        "face with symbols on mouth"
+      ],
+      "rank": 60,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": []
+    },
+    {
+      "id": "emoji-1f21a",
+      "glyph": "🈚",
+      "codepoints": "U+1F21A",
+      "name": "Japanese “free of charge” button",
+      "aliases": [
+        "Japanese “free of charge” button"
+      ],
+      "rank": 61,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2642-fe0f",
+      "glyph": "♂️",
+      "codepoints": "U+2642 U+FE0F",
+      "name": "male sign",
+      "aliases": [
+        "male sign"
+      ],
+      "rank": 62,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-270b-1f3fb",
+      "glyph": "✋🏻",
+      "codepoints": "U+270B U+1F3FB",
+      "name": "raised hand: light skin tone",
+      "aliases": [
+        "raised hand: light skin tone"
+      ],
+      "rank": 63,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2728",
+      "glyph": "✨",
+      "codepoints": "U+2728",
+      "name": "sparkles",
+      "aliases": [
+        "sparkles"
+      ],
+      "rank": 64,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f338",
+      "glyph": "🌸",
+      "codepoints": "U+1F338",
+      "name": "cherry blossom",
+      "aliases": [
+        "cherry blossom"
+      ],
+      "rank": 65,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f36c",
+      "glyph": "🍬",
+      "codepoints": "U+1F36C",
+      "name": "candy",
+      "aliases": [
+        "candy"
+      ],
+      "rank": 66,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f449",
+      "glyph": "👉",
+      "codepoints": "U+1F449",
+      "name": "backhand index pointing right",
+      "aliases": [
+        "backhand index pointing right"
+      ],
+      "rank": 67,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f924",
+      "glyph": "🤤",
+      "codepoints": "U+1F924",
+      "name": "drooling face",
+      "aliases": [
+        "drooling face",
+        "馋"
+      ],
+      "rank": 68,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "馋/流口水",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f63f",
+      "glyph": "😿",
+      "codepoints": "U+1F63F",
+      "name": "crying cat",
+      "aliases": [
+        "crying cat"
+      ],
+      "rank": 69,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2197-fe0f",
+      "glyph": "↗️",
+      "codepoints": "U+2197 U+FE0F",
+      "name": "up-right arrow",
+      "aliases": [
+        "up-right arrow"
+      ],
+      "rank": 70,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26a0-fe0f",
+      "glyph": "⚠️",
+      "codepoints": "U+26A0 U+FE0F",
+      "name": "warning",
+      "aliases": [
+        "warning"
+      ],
+      "rank": 71,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2795",
+      "glyph": "➕",
+      "codepoints": "U+2795",
+      "name": "plus",
+      "aliases": [
+        "plus"
+      ],
+      "rank": 72,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f917",
+      "glyph": "🤗",
+      "codepoints": "U+1F917",
+      "name": "smiling face with open hands",
+      "aliases": [
+        "smiling face with open hands",
+        "抱抱"
+      ],
+      "rank": 73,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "抱抱/欢迎",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f933",
+      "glyph": "🤳",
+      "codepoints": "U+1F933",
+      "name": "selfie",
+      "aliases": [
+        "selfie"
+      ],
+      "rank": 74,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f634",
+      "glyph": "😴",
+      "codepoints": "U+1F634",
+      "name": "sleeping face",
+      "aliases": [
+        "sleeping face",
+        "困了"
+      ],
+      "rank": 75,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tired",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "困了/睡了",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f431",
+      "glyph": "🐱",
+      "codepoints": "U+1F431",
+      "name": "cat face",
+      "aliases": [
+        "cat face"
+      ],
+      "rank": 76,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f436",
+      "glyph": "🐶",
+      "codepoints": "U+1F436",
+      "name": "dog face",
+      "aliases": [
+        "dog face"
+      ],
+      "rank": 77,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f47f",
+      "glyph": "👿",
+      "codepoints": "U+1F47F",
+      "name": "angry face with horns",
+      "aliases": [
+        "angry face with horns"
+      ],
+      "rank": 78,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": []
+    },
+    {
+      "id": "emoji-1f937",
+      "glyph": "🤷",
+      "codepoints": "U+1F937",
+      "name": "person shrugging",
+      "aliases": [
+        "person shrugging"
+      ],
+      "rank": 79,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faf2",
+      "glyph": "🫲",
+      "codepoints": "U+1FAF2",
+      "name": "leftwards hand",
+      "aliases": [
+        "leftwards hand"
+      ],
+      "rank": 80,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f601",
+      "glyph": "😁",
+      "codepoints": "U+1F601",
+      "name": "beaming face with smiling eyes",
+      "aliases": [
+        "beaming face with smiling eyes",
+        "咧嘴笑"
+      ],
+      "rank": 81,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "咧嘴笑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f623",
+      "glyph": "😣",
+      "codepoints": "U+1F623",
+      "name": "persevering face",
+      "aliases": [
+        "persevering face",
+        "忍耐"
+      ],
+      "rank": 82,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "忍耐/难受",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f642-200d-2194-fe0f",
+      "glyph": "🙂‍↔️",
+      "codepoints": "U+1F642 U+200D U+2194 U+FE0F",
+      "name": "head shaking horizontally",
+      "aliases": [
+        "head shaking horizontally",
+        "摇头"
+      ],
+      "rank": 83,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "摇头/不是",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f64c-1f3fb",
+      "glyph": "🙌🏻",
+      "codepoints": "U+1F64C U+1F3FB",
+      "name": "raising hands: light skin tone",
+      "aliases": [
+        "raising hands: light skin tone"
+      ],
+      "rank": 84,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1e8-1f1f3",
+      "glyph": "🇨🇳",
+      "codepoints": "U+1F1E8 U+1F1F3",
+      "name": "flag: China",
+      "aliases": [
+        "flag: China"
+      ],
+      "rank": 85,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f91b",
+      "glyph": "🤛",
+      "codepoints": "U+1F91B",
+      "name": "left-facing fist",
+      "aliases": [
+        "left-facing fist"
+      ],
+      "rank": 86,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f976",
+      "glyph": "🥶",
+      "codepoints": "U+1F976",
+      "name": "cold face",
+      "aliases": [
+        "cold face",
+        "冷"
+      ],
+      "rank": 87,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "冷/冻",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f9e0",
+      "glyph": "🧠",
+      "codepoints": "U+1F9E0",
+      "name": "brain",
+      "aliases": [
+        "brain"
+      ],
+      "rank": 88,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f60d",
+      "glyph": "😍",
+      "codepoints": "U+1F60D",
+      "name": "smiling face with heart-eyes",
+      "aliases": [
+        "smiling face with heart-eyes"
+      ],
+      "rank": 89,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f42e",
+      "glyph": "🐮",
+      "codepoints": "U+1F42E",
+      "name": "cow face",
+      "aliases": [
+        "cow face"
+      ],
+      "rank": 90,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a6",
+      "glyph": "💦",
+      "codepoints": "U+1F4A6",
+      "name": "sweat droplets",
+      "aliases": [
+        "sweat droplets"
+      ],
+      "rank": 91,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f91c",
+      "glyph": "🤜",
+      "codepoints": "U+1F91C",
+      "name": "right-facing fist",
+      "aliases": [
+        "right-facing fist"
+      ],
+      "rank": 92,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faf3",
+      "glyph": "🫳",
+      "codepoints": "U+1FAF3",
+      "name": "palm down hand",
+      "aliases": [
+        "palm down hand"
+      ],
+      "rank": 93,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f605",
+      "glyph": "😅",
+      "codepoints": "U+1F605",
+      "name": "grinning face with sweat",
+      "aliases": [
+        "grinning face with sweat",
+        "擦汗笑"
+      ],
+      "rank": 94,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "擦汗笑/尴尬",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f60a",
+      "glyph": "😊",
+      "codepoints": "U+1F60A",
+      "name": "smiling face with smiling eyes",
+      "aliases": [
+        "smiling face with smiling eyes",
+        "微笑"
+      ],
+      "rank": 95,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "微笑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-2198-fe0f",
+      "glyph": "↘️",
+      "codepoints": "U+2198 U+FE0F",
+      "name": "down-right arrow",
+      "aliases": [
+        "down-right arrow"
+      ],
+      "rank": 96,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-270d-fe0f",
+      "glyph": "✍️",
+      "codepoints": "U+270D U+FE0F",
+      "name": "writing hand",
+      "aliases": [
+        "writing hand"
+      ],
+      "rank": 97,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f34a",
+      "glyph": "🍊",
+      "codepoints": "U+1F34A",
+      "name": "tangerine",
+      "aliases": [
+        "tangerine"
+      ],
+      "rank": 98,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f41f",
+      "glyph": "🐟",
+      "codepoints": "U+1F41F",
+      "name": "fish",
+      "aliases": [
+        "fish"
+      ],
+      "rank": 99,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4b0",
+      "glyph": "💰",
+      "codepoints": "U+1F4B0",
+      "name": "money bag",
+      "aliases": [
+        "money bag"
+      ],
+      "rank": 100,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f51f",
+      "glyph": "🔟",
+      "codepoints": "U+1F51F",
+      "name": "keycap: 10",
+      "aliases": [
+        "keycap: 10"
+      ],
+      "rank": 101,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f91d",
+      "glyph": "🤝",
+      "codepoints": "U+1F91D",
+      "name": "handshake",
+      "aliases": [
+        "handshake"
+      ],
+      "rank": 102,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f922",
+      "glyph": "🤢",
+      "codepoints": "U+1F922",
+      "name": "nauseated face",
+      "aliases": [
+        "nauseated face",
+        "反胃"
+      ],
+      "rank": 103,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "反胃/嫌弃",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f97a",
+      "glyph": "🥺",
+      "codepoints": "U+1F97A",
+      "name": "pleading face",
+      "aliases": [
+        "pleading face",
+        "委屈"
+      ],
+      "rank": 104,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "sadness",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "委屈/恳求",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f9ca",
+      "glyph": "🧊",
+      "codepoints": "U+1F9CA",
+      "name": "ice",
+      "aliases": [
+        "ice"
+      ],
+      "rank": 105,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f606",
+      "glyph": "😆",
+      "codepoints": "U+1F606",
+      "name": "grinning squinting face",
+      "aliases": [
+        "grinning squinting face",
+        "眯眼笑"
+      ],
+      "rank": 106,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "眯眼笑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-2601-fe0f",
+      "glyph": "☁️",
+      "codepoints": "U+2601 U+FE0F",
+      "name": "cloud",
+      "aliases": [
+        "cloud"
+      ],
+      "rank": 107,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2b50",
+      "glyph": "⭐",
+      "codepoints": "U+2B50",
+      "name": "star",
+      "aliases": [
+        "star"
+      ],
+      "rank": 108,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f389",
+      "glyph": "🎉",
+      "codepoints": "U+1F389",
+      "name": "party popper",
+      "aliases": [
+        "party popper"
+      ],
+      "rank": 109,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3b6",
+      "glyph": "🎶",
+      "codepoints": "U+1F3B6",
+      "name": "musical notes",
+      "aliases": [
+        "musical notes"
+      ],
+      "rank": 110,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f422",
+      "glyph": "🐢",
+      "codepoints": "U+1F422",
+      "name": "turtle",
+      "aliases": [
+        "turtle"
+      ],
+      "rank": 111,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f446-1f3fb",
+      "glyph": "👆🏻",
+      "codepoints": "U+1F446 U+1F3FB",
+      "name": "backhand index pointing up: light skin tone",
+      "aliases": [
+        "backhand index pointing up: light skin tone"
+      ],
+      "rank": 112,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f47b",
+      "glyph": "👻",
+      "codepoints": "U+1F47B",
+      "name": "ghost",
+      "aliases": [
+        "ghost"
+      ],
+      "rank": 113,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f485-1f3fb",
+      "glyph": "💅🏻",
+      "codepoints": "U+1F485 U+1F3FB",
+      "name": "nail polish: light skin tone",
+      "aliases": [
+        "nail polish: light skin tone"
+      ],
+      "rank": 114,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a4",
+      "glyph": "💤",
+      "codepoints": "U+1F4A4",
+      "name": "ZZZ",
+      "aliases": [
+        "ZZZ"
+      ],
+      "rank": 115,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f58a-fe0f",
+      "glyph": "🖊️",
+      "codepoints": "U+1F58A U+FE0F",
+      "name": "pen",
+      "aliases": [
+        "pen"
+      ],
+      "rank": 116,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f92e",
+      "glyph": "🤮",
+      "codepoints": "U+1F92E",
+      "name": "face vomiting",
+      "aliases": [
+        "face vomiting",
+        "吐了"
+      ],
+      "rank": 117,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "吐了/嫌弃",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f9d0",
+      "glyph": "🧐",
+      "codepoints": "U+1F9D0",
+      "name": "face with monocle",
+      "aliases": [
+        "face with monocle",
+        "细看"
+      ],
+      "rank": 118,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "细看/审查",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1fa78",
+      "glyph": "🩸",
+      "codepoints": "U+1FA78",
+      "name": "drop of blood",
+      "aliases": [
+        "drop of blood"
+      ],
+      "rank": 119,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faf1",
+      "glyph": "🫱",
+      "codepoints": "U+1FAF1",
+      "name": "rightwards hand",
+      "aliases": [
+        "rightwards hand"
+      ],
+      "rank": 120,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f603",
+      "glyph": "😃",
+      "codepoints": "U+1F603",
+      "name": "grinning face with big eyes",
+      "aliases": [
+        "grinning face with big eyes",
+        "大笑"
+      ],
+      "rank": 121,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "大笑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f616",
+      "glyph": "😖",
+      "codepoints": "U+1F616",
+      "name": "confounded face",
+      "aliases": [
+        "confounded face",
+        "纠结"
+      ],
+      "rank": 122,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "为难/纠结",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f618",
+      "glyph": "😘",
+      "codepoints": "U+1F618",
+      "name": "face blowing a kiss",
+      "aliases": [
+        "face blowing a kiss"
+      ],
+      "rank": 123,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f644",
+      "glyph": "🙄",
+      "codepoints": "U+1F644",
+      "name": "face with rolling eyes",
+      "aliases": [
+        "face with rolling eyes",
+        "翻白眼"
+      ],
+      "rank": 124,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "翻白眼/无语",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "mocking-person"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-2665-fe0f",
+      "glyph": "♥️",
+      "codepoints": "U+2665 U+FE0F",
+      "name": "heart suit",
+      "aliases": [
+        "heart suit"
+      ],
+      "rank": 125,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2b55",
+      "glyph": "⭕",
+      "codepoints": "U+2B55",
+      "name": "hollow red circle",
+      "aliases": [
+        "hollow red circle"
+      ],
+      "rank": 126,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3d6-fe0f",
+      "glyph": "🏖️",
+      "codepoints": "U+1F3D6 U+FE0F",
+      "name": "beach with umbrella",
+      "aliases": [
+        "beach with umbrella"
+      ],
+      "rank": 127,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f402",
+      "glyph": "🐂",
+      "codepoints": "U+1F402",
+      "name": "ox",
+      "aliases": [
+        "ox"
+      ],
+      "rank": 128,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f444",
+      "glyph": "👄",
+      "codepoints": "U+1F444",
+      "name": "mouth",
+      "aliases": [
+        "mouth"
+      ],
+      "rank": 129,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f448",
+      "glyph": "👈",
+      "codepoints": "U+1F448",
+      "name": "backhand index pointing left",
+      "aliases": [
+        "backhand index pointing left"
+      ],
+      "rank": 130,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4c5",
+      "glyph": "📅",
+      "codepoints": "U+1F4C5",
+      "name": "calendar",
+      "aliases": [
+        "calendar"
+      ],
+      "rank": 131,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f5e3-fe0f",
+      "glyph": "🗣️",
+      "codepoints": "U+1F5E3 U+FE0F",
+      "name": "speaking head",
+      "aliases": [
+        "speaking head"
+      ],
+      "rank": 132,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f932",
+      "glyph": "🤲",
+      "codepoints": "U+1F932",
+      "name": "palms up together",
+      "aliases": [
+        "palms up together"
+      ],
+      "rank": 133,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f608",
+      "glyph": "😈",
+      "codepoints": "U+1F608",
+      "name": "smiling face with horns",
+      "aliases": [
+        "smiling face with horns"
+      ],
+      "rank": 134,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": []
+    },
+    {
+      "id": "emoji-2714-fe0f",
+      "glyph": "✔️",
+      "codepoints": "U+2714 U+FE0F",
+      "name": "check mark",
+      "aliases": [
+        "check mark"
+      ],
+      "rank": 135,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-27a1-fe0f",
+      "glyph": "➡️",
+      "codepoints": "U+27A1 U+FE0F",
+      "name": "right arrow",
+      "aliases": [
+        "right arrow"
+      ],
+      "rank": 136,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f37a",
+      "glyph": "🍺",
+      "codepoints": "U+1F37A",
+      "name": "beer mug",
+      "aliases": [
+        "beer mug"
+      ],
+      "rank": 137,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f40a",
+      "glyph": "🐊",
+      "codepoints": "U+1F40A",
+      "name": "crocodile",
+      "aliases": [
+        "crocodile"
+      ],
+      "rank": 138,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f427",
+      "glyph": "🐧",
+      "codepoints": "U+1F427",
+      "name": "penguin",
+      "aliases": [
+        "penguin"
+      ],
+      "rank": 139,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f447-1f3fb",
+      "glyph": "👇🏻",
+      "codepoints": "U+1F447 U+1F3FB",
+      "name": "backhand index pointing down: light skin tone",
+      "aliases": [
+        "backhand index pointing down: light skin tone"
+      ],
+      "rank": 140,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f451",
+      "glyph": "👑",
+      "codepoints": "U+1F451",
+      "name": "crown",
+      "aliases": [
+        "crown"
+      ],
+      "rank": 141,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f474",
+      "glyph": "👴",
+      "codepoints": "U+1F474",
+      "name": "old man",
+      "aliases": [
+        "old man"
+      ],
+      "rank": 142,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4f1",
+      "glyph": "📱",
+      "codepoints": "U+1F4F1",
+      "name": "mobile phone",
+      "aliases": [
+        "mobile phone"
+      ],
+      "rank": 143,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f912",
+      "glyph": "🤒",
+      "codepoints": "U+1F912",
+      "name": "face with thermometer",
+      "aliases": [
+        "face with thermometer",
+        "发烧"
+      ],
+      "rank": 144,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "发烧/不舒服",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "serious-comfort"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f919-1f3fb",
+      "glyph": "🤙🏻",
+      "codepoints": "U+1F919 U+1F3FB",
+      "name": "call me hand: light skin tone",
+      "aliases": [
+        "call me hand: light skin tone"
+      ],
+      "rank": 145,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f95a",
+      "glyph": "🥚",
+      "codepoints": "U+1F95A",
+      "name": "egg",
+      "aliases": [
+        "egg"
+      ],
+      "rank": 146,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f61e",
+      "glyph": "😞",
+      "codepoints": "U+1F61E",
+      "name": "disappointed face",
+      "aliases": [
+        "disappointed face",
+        "失望"
+      ],
+      "rank": 147,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "sadness",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "失望",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f62a",
+      "glyph": "😪",
+      "codepoints": "U+1F62A",
+      "name": "sleepy face",
+      "aliases": [
+        "sleepy face",
+        "犯困"
+      ],
+      "rank": 148,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tired",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "犯困",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f633",
+      "glyph": "😳",
+      "codepoints": "U+1F633",
+      "name": "flushed face",
+      "aliases": [
+        "flushed face",
+        "脸红"
+      ],
+      "rank": 149,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "脸红/尴尬",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f635",
+      "glyph": "😵",
+      "codepoints": "U+1F635",
+      "name": "face with crossed-out eyes",
+      "aliases": [
+        "face with crossed-out eyes",
+        "晕"
+      ],
+      "rank": 150,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "晕/懵",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-23f0",
+      "glyph": "⏰",
+      "codepoints": "U+23F0",
+      "name": "alarm clock",
+      "aliases": [
+        "alarm clock"
+      ],
+      "rank": 151,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2708-fe0f",
+      "glyph": "✈️",
+      "codepoints": "U+2708 U+FE0F",
+      "name": "airplane",
+      "aliases": [
+        "airplane"
+      ],
+      "rank": 152,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f31e",
+      "glyph": "🌞",
+      "codepoints": "U+1F31E",
+      "name": "sun with face",
+      "aliases": [
+        "sun with face"
+      ],
+      "rank": 153,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f33f",
+      "glyph": "🌿",
+      "codepoints": "U+1F33F",
+      "name": "herb",
+      "aliases": [
+        "herb"
+      ],
+      "rank": 154,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f349",
+      "glyph": "🍉",
+      "codepoints": "U+1F349",
+      "name": "watermelon",
+      "aliases": [
+        "watermelon"
+      ],
+      "rank": 155,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f435",
+      "glyph": "🐵",
+      "codepoints": "U+1F435",
+      "name": "monkey face",
+      "aliases": [
+        "monkey face"
+      ],
+      "rank": 156,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f440",
+      "glyph": "👀",
+      "codepoints": "U+1F440",
+      "name": "eyes",
+      "aliases": [
+        "eyes"
+      ],
+      "rank": 157,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f46c",
+      "glyph": "👬",
+      "codepoints": "U+1F46C",
+      "name": "men holding hands",
+      "aliases": [
+        "men holding hands"
+      ],
+      "rank": 158,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f495",
+      "glyph": "💕",
+      "codepoints": "U+1F495",
+      "name": "two hearts",
+      "aliases": [
+        "two hearts"
+      ],
+      "rank": 159,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f497",
+      "glyph": "💗",
+      "codepoints": "U+1F497",
+      "name": "growing heart",
+      "aliases": [
+        "growing heart"
+      ],
+      "rank": 160,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4b7",
+      "glyph": "💷",
+      "codepoints": "U+1F4B7",
+      "name": "pound banknote",
+      "aliases": [
+        "pound banknote"
+      ],
+      "rank": 161,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f57a-1f3fb",
+      "glyph": "🕺🏻",
+      "codepoints": "U+1F57A U+1F3FB",
+      "name": "man dancing: light skin tone",
+      "aliases": [
+        "man dancing: light skin tone"
+      ],
+      "rank": 162,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f90f",
+      "glyph": "🤏",
+      "codepoints": "U+1F90F",
+      "name": "pinching hand",
+      "aliases": [
+        "pinching hand"
+      ],
+      "rank": 163,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f94a",
+      "glyph": "🥊",
+      "codepoints": "U+1F94A",
+      "name": "boxing glove",
+      "aliases": [
+        "boxing glove"
+      ],
+      "rank": 164,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faa6",
+      "glyph": "🪦",
+      "codepoints": "U+1FAA6",
+      "name": "headstone",
+      "aliases": [
+        "headstone"
+      ],
+      "rank": 165,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faf4",
+      "glyph": "🫴",
+      "codepoints": "U+1FAF4",
+      "name": "palm up hand",
+      "aliases": [
+        "palm up hand"
+      ],
+      "rank": 166,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f610",
+      "glyph": "😐",
+      "codepoints": "U+1F610",
+      "name": "neutral face",
+      "aliases": [
+        "neutral face",
+        "冷场"
+      ],
+      "rank": 167,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "冷场/面无表情",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f61c",
+      "glyph": "😜",
+      "codepoints": "U+1F61C",
+      "name": "winking face with tongue",
+      "aliases": [
+        "winking face with tongue",
+        "眨眼吐舌"
+      ],
+      "rank": 168,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tease",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "眨眼吐舌",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f6aa",
+      "glyph": "🚪",
+      "codepoints": "U+1F6AA",
+      "name": "door",
+      "aliases": [
+        "door"
+      ],
+      "rank": 169,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-261d-fe0f",
+      "glyph": "☝️",
+      "codepoints": "U+261D U+FE0F",
+      "name": "index pointing up",
+      "aliases": [
+        "index pointing up"
+      ],
+      "rank": 170,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f308",
+      "glyph": "🌈",
+      "codepoints": "U+1F308",
+      "name": "rainbow",
+      "aliases": [
+        "rainbow"
+      ],
+      "rank": 171,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f381",
+      "glyph": "🎁",
+      "codepoints": "U+1F381",
+      "name": "wrapped gift",
+      "aliases": [
+        "wrapped gift"
+      ],
+      "rank": 172,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f40e",
+      "glyph": "🐎",
+      "codepoints": "U+1F40E",
+      "name": "horse",
+      "aliases": [
+        "horse"
+      ],
+      "rank": 173,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f44b",
+      "glyph": "👋",
+      "codepoints": "U+1F44B",
+      "name": "waving hand",
+      "aliases": [
+        "waving hand"
+      ],
+      "rank": 174,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f44f-1f3fb",
+      "glyph": "👏🏻",
+      "codepoints": "U+1F44F U+1F3FB",
+      "name": "clapping hands: light skin tone",
+      "aliases": [
+        "clapping hands: light skin tone"
+      ],
+      "rank": 175,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f450-1f3fb",
+      "glyph": "👐🏻",
+      "codepoints": "U+1F450 U+1F3FB",
+      "name": "open hands: light skin tone",
+      "aliases": [
+        "open hands: light skin tone"
+      ],
+      "rank": 176,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f456",
+      "glyph": "👖",
+      "codepoints": "U+1F456",
+      "name": "jeans",
+      "aliases": [
+        "jeans"
+      ],
+      "rank": 177,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f45f",
+      "glyph": "👟",
+      "codepoints": "U+1F45F",
+      "name": "running shoe",
+      "aliases": [
+        "running shoe"
+      ],
+      "rank": 178,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f469-1f3fb",
+      "glyph": "👩🏻",
+      "codepoints": "U+1F469 U+1F3FB",
+      "name": "woman: light skin tone",
+      "aliases": [
+        "woman: light skin tone"
+      ],
+      "rank": 179,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f49e",
+      "glyph": "💞",
+      "codepoints": "U+1F49E",
+      "name": "revolving hearts",
+      "aliases": [
+        "revolving hearts"
+      ],
+      "rank": 180,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f576-fe0f",
+      "glyph": "🕶️",
+      "codepoints": "U+1F576 U+FE0F",
+      "name": "sunglasses",
+      "aliases": [
+        "sunglasses"
+      ],
+      "rank": 181,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f5e1-fe0f",
+      "glyph": "🗡️",
+      "codepoints": "U+1F5E1 U+FE0F",
+      "name": "dagger",
+      "aliases": [
+        "dagger"
+      ],
+      "rank": 182,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f90c-1f3fb",
+      "glyph": "🤌🏻",
+      "codepoints": "U+1F90C U+1F3FB",
+      "name": "pinched fingers: light skin tone",
+      "aliases": [
+        "pinched fingers: light skin tone"
+      ],
+      "rank": 183,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f91a-1f3fc",
+      "glyph": "🤚🏼",
+      "codepoints": "U+1F91A U+1F3FC",
+      "name": "raised back of hand: medium-light skin tone",
+      "aliases": [
+        "raised back of hand: medium-light skin tone"
+      ],
+      "rank": 184,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f930-1f3fb",
+      "glyph": "🤰🏻",
+      "codepoints": "U+1F930 U+1F3FB",
+      "name": "pregnant woman: light skin tone",
+      "aliases": [
+        "pregnant woman: light skin tone"
+      ],
+      "rank": 185,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f973",
+      "glyph": "🥳",
+      "codepoints": "U+1F973",
+      "name": "partying face",
+      "aliases": [
+        "partying face",
+        "庆祝"
+      ],
+      "rank": 186,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "庆祝/开派对",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f974",
+      "glyph": "🥴",
+      "codepoints": "U+1F974",
+      "name": "woozy face",
+      "aliases": [
+        "woozy face",
+        "晕乎"
+      ],
+      "rank": 187,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "晕乎/微醺",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f990",
+      "glyph": "🦐",
+      "codepoints": "U+1F990",
+      "name": "shrimp",
+      "aliases": [
+        "shrimp"
+      ],
+      "rank": 188,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f991",
+      "glyph": "🦑",
+      "codepoints": "U+1F991",
+      "name": "squid",
+      "aliases": [
+        "squid"
+      ],
+      "rank": 189,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9cd",
+      "glyph": "🧍",
+      "codepoints": "U+1F9CD",
+      "name": "person standing",
+      "aliases": [
+        "person standing"
+      ],
+      "rank": 190,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fa99",
+      "glyph": "🪙",
+      "codepoints": "U+1FA99",
+      "name": "coin",
+      "aliases": [
+        "coin"
+      ],
+      "rank": 191,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faa3",
+      "glyph": "🪣",
+      "codepoints": "U+1FAA3",
+      "name": "bucket",
+      "aliases": [
+        "bucket"
+      ],
+      "rank": 192,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fae4",
+      "glyph": "🫤",
+      "codepoints": "U+1FAE4",
+      "name": "face with diagonal mouth",
+      "aliases": [
+        "face with diagonal mouth",
+        "撇嘴"
+      ],
+      "rank": 193,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "撇嘴/勉强",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f61a",
+      "glyph": "😚",
+      "codepoints": "U+1F61A",
+      "name": "kissing face with closed eyes",
+      "aliases": [
+        "kissing face with closed eyes"
+      ],
+      "rank": 194,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f643",
+      "glyph": "🙃",
+      "codepoints": "U+1F643",
+      "name": "upside-down face",
+      "aliases": [
+        "upside-down face",
+        "反讽"
+      ],
+      "rank": 195,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "反讽/无语",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f236",
+      "glyph": "🈶",
+      "codepoints": "U+1F236",
+      "name": "Japanese “not free of charge” button",
+      "aliases": [
+        "Japanese “not free of charge” button"
+      ],
+      "rank": 196,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-3297-fe0f",
+      "glyph": "㊗️",
+      "codepoints": "U+3297 U+FE0F",
+      "name": "Japanese “congratulations” button",
+      "aliases": [
+        "Japanese “congratulations” button"
+      ],
+      "rank": 197,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-203c-fe0f",
+      "glyph": "‼️",
+      "codepoints": "U+203C U+FE0F",
+      "name": "double exclamation mark",
+      "aliases": [
+        "double exclamation mark"
+      ],
+      "rank": 198,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2196-fe0f",
+      "glyph": "↖️",
+      "codepoints": "U+2196 U+FE0F",
+      "name": "up-left arrow",
+      "aliases": [
+        "up-left arrow"
+      ],
+      "rank": 199,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2614",
+      "glyph": "☔",
+      "codepoints": "U+2614",
+      "name": "umbrella with rain drops",
+      "aliases": [
+        "umbrella with rain drops"
+      ],
+      "rank": 200,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-263a-fe0f",
+      "glyph": "☺️",
+      "codepoints": "U+263A U+FE0F",
+      "name": "smiling face",
+      "aliases": [
+        "smiling face",
+        "温和微笑"
+      ],
+      "rank": 201,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "温和微笑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f1f0-1f1f5",
+      "glyph": "🇰🇵",
+      "codepoints": "U+1F1F0 U+1F1F5",
+      "name": "flag: North Korea",
+      "aliases": [
+        "flag: North Korea"
+      ],
+      "rank": 202,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2b1c",
+      "glyph": "⬜",
+      "codepoints": "U+2B1C",
+      "name": "white large square",
+      "aliases": [
+        "white large square"
+      ],
+      "rank": 203,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f30f",
+      "glyph": "🌏",
+      "codepoints": "U+1F30F",
+      "name": "globe showing Asia-Australia",
+      "aliases": [
+        "globe showing Asia-Australia"
+      ],
+      "rank": 204,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f33e",
+      "glyph": "🌾",
+      "codepoints": "U+1F33E",
+      "name": "sheaf of rice",
+      "aliases": [
+        "sheaf of rice"
+      ],
+      "rank": 205,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f34c",
+      "glyph": "🍌",
+      "codepoints": "U+1F34C",
+      "name": "banana",
+      "aliases": [
+        "banana"
+      ],
+      "rank": 206,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f384",
+      "glyph": "🎄",
+      "codepoints": "U+1F384",
+      "name": "Christmas tree",
+      "aliases": [
+        "Christmas tree"
+      ],
+      "rank": 207,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f385-1f3fb",
+      "glyph": "🎅🏻",
+      "codepoints": "U+1F385 U+1F3FB",
+      "name": "Santa Claus: light skin tone",
+      "aliases": [
+        "Santa Claus: light skin tone"
+      ],
+      "rank": 208,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3a7",
+      "glyph": "🎧",
+      "codepoints": "U+1F3A7",
+      "name": "headphone",
+      "aliases": [
+        "headphone"
+      ],
+      "rank": 209,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3f9",
+      "glyph": "🏹",
+      "codepoints": "U+1F3F9",
+      "name": "bow and arrow",
+      "aliases": [
+        "bow and arrow"
+      ],
+      "rank": 210,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f415",
+      "glyph": "🐕",
+      "codepoints": "U+1F415",
+      "name": "dog",
+      "aliases": [
+        "dog"
+      ],
+      "rank": 211,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f429",
+      "glyph": "🐩",
+      "codepoints": "U+1F429",
+      "name": "poodle",
+      "aliases": [
+        "poodle"
+      ],
+      "rank": 212,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f432",
+      "glyph": "🐲",
+      "codepoints": "U+1F432",
+      "name": "dragon face",
+      "aliases": [
+        "dragon face"
+      ],
+      "rank": 213,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f433",
+      "glyph": "🐳",
+      "codepoints": "U+1F433",
+      "name": "spouting whale",
+      "aliases": [
+        "spouting whale"
+      ],
+      "rank": 214,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f437",
+      "glyph": "🐷",
+      "codepoints": "U+1F437",
+      "name": "pig face",
+      "aliases": [
+        "pig face"
+      ],
+      "rank": 215,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f443-1f3fb",
+      "glyph": "👃🏻",
+      "codepoints": "U+1F443 U+1F3FB",
+      "name": "nose: light skin tone",
+      "aliases": [
+        "nose: light skin tone"
+      ],
+      "rank": 216,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f478-1f3fb",
+      "glyph": "👸🏻",
+      "codepoints": "U+1F478 U+1F3FB",
+      "name": "princess: light skin tone",
+      "aliases": [
+        "princess: light skin tone"
+      ],
+      "rank": 217,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f479",
+      "glyph": "👹",
+      "codepoints": "U+1F479",
+      "name": "ogre",
+      "aliases": [
+        "ogre"
+      ],
+      "rank": 218,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f480",
+      "glyph": "💀",
+      "codepoints": "U+1F480",
+      "name": "skull",
+      "aliases": [
+        "skull"
+      ],
+      "rank": 219,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": "anger",
+      "usages": []
+    },
+    {
+      "id": "emoji-1f496",
+      "glyph": "💖",
+      "codepoints": "U+1F496",
+      "name": "sparkling heart",
+      "aliases": [
+        "sparkling heart"
+      ],
+      "rank": 220,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4ab",
+      "glyph": "💫",
+      "codepoints": "U+1F4AB",
+      "name": "dizzy",
+      "aliases": [
+        "dizzy"
+      ],
+      "rank": 221,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4bb",
+      "glyph": "💻",
+      "codepoints": "U+1F4BB",
+      "name": "laptop",
+      "aliases": [
+        "laptop"
+      ],
+      "rank": 222,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f51e",
+      "glyph": "🔞",
+      "codepoints": "U+1F51E",
+      "name": "no one under eighteen",
+      "aliases": [
+        "no one under eighteen"
+      ],
+      "rank": 223,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f915",
+      "glyph": "🤕",
+      "codepoints": "U+1F915",
+      "name": "face with head-bandage",
+      "aliases": [
+        "face with head-bandage",
+        "受伤"
+      ],
+      "rank": 224,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "受伤",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "serious-comfort"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f916",
+      "glyph": "🤖",
+      "codepoints": "U+1F916",
+      "name": "robot",
+      "aliases": [
+        "robot"
+      ],
+      "rank": 225,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f91e-1f3fb",
+      "glyph": "🤞🏻",
+      "codepoints": "U+1F91E U+1F3FB",
+      "name": "crossed fingers: light skin tone",
+      "aliases": [
+        "crossed fingers: light skin tone"
+      ],
+      "rank": 226,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f91f",
+      "glyph": "🤟",
+      "codepoints": "U+1F91F",
+      "name": "love-you gesture",
+      "aliases": [
+        "love-you gesture"
+      ],
+      "rank": 227,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f920",
+      "glyph": "🤠",
+      "codepoints": "U+1F920",
+      "name": "cowboy hat face",
+      "aliases": [
+        "cowboy hat face",
+        "牛仔"
+      ],
+      "rank": 228,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "牛仔/得意",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f921",
+      "glyph": "🤡",
+      "codepoints": "U+1F921",
+      "name": "clown face",
+      "aliases": [
+        "clown face"
+      ],
+      "rank": 229,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f92f",
+      "glyph": "🤯",
+      "codepoints": "U+1F92F",
+      "name": "exploding head",
+      "aliases": [
+        "exploding head",
+        "脑袋炸了"
+      ],
+      "rank": 230,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "surprise",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "脑袋炸了/震惊",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f969",
+      "glyph": "🥩",
+      "codepoints": "U+1F969",
+      "name": "cut of meat",
+      "aliases": [
+        "cut of meat"
+      ],
+      "rank": 231,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9bf",
+      "glyph": "🦿",
+      "codepoints": "U+1F9BF",
+      "name": "mechanical leg",
+      "aliases": [
+        "mechanical leg"
+      ],
+      "rank": 232,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9f1",
+      "glyph": "🧱",
+      "codepoints": "U+1F9F1",
+      "name": "brick",
+      "aliases": [
+        "brick"
+      ],
+      "rank": 233,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fae1",
+      "glyph": "🫡",
+      "codepoints": "U+1FAE1",
+      "name": "saluting face",
+      "aliases": [
+        "saluting face",
+        "收到"
+      ],
+      "rank": 234,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "收到/敬礼",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1faf0-1f3fb",
+      "glyph": "🫰🏻",
+      "codepoints": "U+1FAF0 U+1F3FB",
+      "name": "hand with index finger and thumb crossed: light skin tone",
+      "aliases": [
+        "hand with index finger and thumb crossed: light skin tone"
+      ],
+      "rank": 235,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faf8",
+      "glyph": "🫸",
+      "codepoints": "U+1FAF8",
+      "name": "rightwards pushing hand",
+      "aliases": [
+        "rightwards pushing hand"
+      ],
+      "rank": 236,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f612",
+      "glyph": "😒",
+      "codepoints": "U+1F612",
+      "name": "unamused face",
+      "aliases": [
+        "unamused face",
+        "不爽"
+      ],
+      "rank": 237,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "不爽/无语",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "mocking-person"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f629",
+      "glyph": "😩",
+      "codepoints": "U+1F629",
+      "name": "weary face",
+      "aliases": [
+        "weary face",
+        "心累"
+      ],
+      "rank": 238,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tired",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "心累",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f640",
+      "glyph": "🙀",
+      "codepoints": "U+1F640",
+      "name": "weary cat",
+      "aliases": [
+        "weary cat"
+      ],
+      "rank": 239,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f197",
+      "glyph": "🆗",
+      "codepoints": "U+1F197",
+      "name": "OK button",
+      "aliases": [
+        "OK button"
+      ],
+      "rank": 240,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-23f3",
+      "glyph": "⏳",
+      "codepoints": "U+23F3",
+      "name": "hourglass not done",
+      "aliases": [
+        "hourglass not done"
+      ],
+      "rank": 241,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2600-fe0f",
+      "glyph": "☀️",
+      "codepoints": "U+2600 U+FE0F",
+      "name": "sun",
+      "aliases": [
+        "sun"
+      ],
+      "rank": 242,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2640-fe0f",
+      "glyph": "♀️",
+      "codepoints": "U+2640 U+FE0F",
+      "name": "female sign",
+      "aliases": [
+        "female sign"
+      ],
+      "rank": 243,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1fa-1f1e6",
+      "glyph": "🇺🇦",
+      "codepoints": "U+1F1FA U+1F1E6",
+      "name": "flag: Ukraine",
+      "aliases": [
+        "flag: Ukraine"
+      ],
+      "rank": 244,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1fa-1f1f8",
+      "glyph": "🇺🇸",
+      "codepoints": "U+1F1FA U+1F1F8",
+      "name": "flag: United States",
+      "aliases": [
+        "flag: United States"
+      ],
+      "rank": 245,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2797",
+      "glyph": "➗",
+      "codepoints": "U+2797",
+      "name": "divide",
+      "aliases": [
+        "divide"
+      ],
+      "rank": 246,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2b1b",
+      "glyph": "⬛",
+      "codepoints": "U+2B1B",
+      "name": "black large square",
+      "aliases": [
+        "black large square"
+      ],
+      "rank": 247,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f004",
+      "glyph": "🀄",
+      "codepoints": "U+1F004",
+      "name": "mahjong red dragon",
+      "aliases": [
+        "mahjong red dragon"
+      ],
+      "rank": 248,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f302",
+      "glyph": "🌂",
+      "codepoints": "U+1F302",
+      "name": "closed umbrella",
+      "aliases": [
+        "closed umbrella"
+      ],
+      "rank": 249,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f30a",
+      "glyph": "🌊",
+      "codepoints": "U+1F30A",
+      "name": "water wave",
+      "aliases": [
+        "water wave"
+      ],
+      "rank": 250,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f32d",
+      "glyph": "🌭",
+      "codepoints": "U+1F32D",
+      "name": "hot dog",
+      "aliases": [
+        "hot dog"
+      ],
+      "rank": 251,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f333",
+      "glyph": "🌳",
+      "codepoints": "U+1F333",
+      "name": "deciduous tree",
+      "aliases": [
+        "deciduous tree"
+      ],
+      "rank": 252,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f34e",
+      "glyph": "🍎",
+      "codepoints": "U+1F34E",
+      "name": "red apple",
+      "aliases": [
+        "red apple"
+      ],
+      "rank": 253,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f350",
+      "glyph": "🍐",
+      "codepoints": "U+1F350",
+      "name": "pear",
+      "aliases": [
+        "pear"
+      ],
+      "rank": 254,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f357",
+      "glyph": "🍗",
+      "codepoints": "U+1F357",
+      "name": "poultry leg",
+      "aliases": [
+        "poultry leg"
+      ],
+      "rank": 255,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f35a",
+      "glyph": "🍚",
+      "codepoints": "U+1F35A",
+      "name": "cooked rice",
+      "aliases": [
+        "cooked rice"
+      ],
+      "rank": 256,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f36d",
+      "glyph": "🍭",
+      "codepoints": "U+1F36D",
+      "name": "lollipop",
+      "aliases": [
+        "lollipop"
+      ],
+      "rank": 257,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f370",
+      "glyph": "🍰",
+      "codepoints": "U+1F370",
+      "name": "shortcake",
+      "aliases": [
+        "shortcake"
+      ],
+      "rank": 258,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f37c",
+      "glyph": "🍼",
+      "codepoints": "U+1F37C",
+      "name": "baby bottle",
+      "aliases": [
+        "baby bottle"
+      ],
+      "rank": 259,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f383",
+      "glyph": "🎃",
+      "codepoints": "U+1F383",
+      "name": "jack-o-lantern",
+      "aliases": [
+        "jack-o-lantern"
+      ],
+      "rank": 260,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3a3",
+      "glyph": "🎣",
+      "codepoints": "U+1F3A3",
+      "name": "fishing pole",
+      "aliases": [
+        "fishing pole"
+      ],
+      "rank": 261,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3c0",
+      "glyph": "🏀",
+      "codepoints": "U+1F3C0",
+      "name": "basketball",
+      "aliases": [
+        "basketball"
+      ],
+      "rank": 262,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3d3",
+      "glyph": "🏓",
+      "codepoints": "U+1F3D3",
+      "name": "ping pong",
+      "aliases": [
+        "ping pong"
+      ],
+      "rank": 263,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3e8",
+      "glyph": "🏨",
+      "codepoints": "U+1F3E8",
+      "name": "hotel",
+      "aliases": [
+        "hotel"
+      ],
+      "rank": 264,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f412",
+      "glyph": "🐒",
+      "codepoints": "U+1F412",
+      "name": "monkey",
+      "aliases": [
+        "monkey"
+      ],
+      "rank": 265,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f43b",
+      "glyph": "🐻",
+      "codepoints": "U+1F43B",
+      "name": "bear",
+      "aliases": [
+        "bear"
+      ],
+      "rank": 266,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f45a",
+      "glyph": "👚",
+      "codepoints": "U+1F45A",
+      "name": "woman’s clothes",
+      "aliases": [
+        "woman’s clothes"
+      ],
+      "rank": 267,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f48a",
+      "glyph": "💊",
+      "codepoints": "U+1F48A",
+      "name": "pill",
+      "aliases": [
+        "pill"
+      ],
+      "rank": 268,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f494",
+      "glyph": "💔",
+      "codepoints": "U+1F494",
+      "name": "broken heart",
+      "aliases": [
+        "broken heart"
+      ],
+      "rank": 269,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a2",
+      "glyph": "💢",
+      "codepoints": "U+1F4A2",
+      "name": "anger symbol",
+      "aliases": [
+        "anger symbol"
+      ],
+      "rank": 270,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a3",
+      "glyph": "💣",
+      "codepoints": "U+1F4A3",
+      "name": "bomb",
+      "aliases": [
+        "bomb"
+      ],
+      "rank": 271,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4ad",
+      "glyph": "💭",
+      "codepoints": "U+1F4AD",
+      "name": "thought balloon",
+      "aliases": [
+        "thought balloon"
+      ],
+      "rank": 272,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4bc",
+      "glyph": "💼",
+      "codepoints": "U+1F4BC",
+      "name": "briefcase",
+      "aliases": [
+        "briefcase"
+      ],
+      "rank": 273,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4d5",
+      "glyph": "📕",
+      "codepoints": "U+1F4D5",
+      "name": "closed book",
+      "aliases": [
+        "closed book"
+      ],
+      "rank": 274,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4f7",
+      "glyph": "📷",
+      "codepoints": "U+1F4F7",
+      "name": "camera",
+      "aliases": [
+        "camera"
+      ],
+      "rank": 275,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f504",
+      "glyph": "🔄",
+      "codepoints": "U+1F504",
+      "name": "counterclockwise arrows button",
+      "aliases": [
+        "counterclockwise arrows button"
+      ],
+      "rank": 276,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f506",
+      "glyph": "🔆",
+      "codepoints": "U+1F506",
+      "name": "bright button",
+      "aliases": [
+        "bright button"
+      ],
+      "rank": 277,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f514",
+      "glyph": "🔔",
+      "codepoints": "U+1F514",
+      "name": "bell",
+      "aliases": [
+        "bell"
+      ],
+      "rank": 278,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f52d",
+      "glyph": "🔭",
+      "codepoints": "U+1F52D",
+      "name": "telescope",
+      "aliases": [
+        "telescope"
+      ],
+      "rank": 279,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f577-fe0f",
+      "glyph": "🕷️",
+      "codepoints": "U+1F577 U+FE0F",
+      "name": "spider",
+      "aliases": [
+        "spider"
+      ],
+      "rank": 280,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f918-1f3fb",
+      "glyph": "🤘🏻",
+      "codepoints": "U+1F918 U+1F3FB",
+      "name": "sign of the horns: light skin tone",
+      "aliases": [
+        "sign of the horns: light skin tone"
+      ],
+      "rank": 281,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f928",
+      "glyph": "🤨",
+      "codepoints": "U+1F928",
+      "name": "face with raised eyebrow",
+      "aliases": [
+        "face with raised eyebrow",
+        "挑眉"
+      ],
+      "rank": 282,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "挑眉/怀疑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f92d",
+      "glyph": "🤭",
+      "codepoints": "U+1F92D",
+      "name": "face with hand over mouth",
+      "aliases": [
+        "face with hand over mouth",
+        "偷笑"
+      ],
+      "rank": 283,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "偷笑/捂嘴",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f93a",
+      "glyph": "🤺",
+      "codepoints": "U+1F93A",
+      "name": "person fencing",
+      "aliases": [
+        "person fencing"
+      ],
+      "rank": 284,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f972",
+      "glyph": "🥲",
+      "codepoints": "U+1F972",
+      "name": "smiling face with tear",
+      "aliases": [
+        "smiling face with tear",
+        "笑中带泪"
+      ],
+      "rank": 285,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "笑中带泪/苦笑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f979",
+      "glyph": "🥹",
+      "codepoints": "U+1F979",
+      "name": "face holding back tears",
+      "aliases": [
+        "face holding back tears",
+        "忍哭"
+      ],
+      "rank": 286,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "sadness",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "忍哭/感动",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f981",
+      "glyph": "🦁",
+      "codepoints": "U+1F981",
+      "name": "lion",
+      "aliases": [
+        "lion"
+      ],
+      "rank": 287,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9c7",
+      "glyph": "🧇",
+      "codepoints": "U+1F9C7",
+      "name": "waffle",
+      "aliases": [
+        "waffle"
+      ],
+      "rank": 288,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9c8",
+      "glyph": "🧈",
+      "codepoints": "U+1F9C8",
+      "name": "butter",
+      "aliases": [
+        "butter"
+      ],
+      "rank": 289,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9df",
+      "glyph": "🧟",
+      "codepoints": "U+1F9DF",
+      "name": "zombie",
+      "aliases": [
+        "zombie"
+      ],
+      "rank": 290,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fa96",
+      "glyph": "🪖",
+      "codepoints": "U+1FA96",
+      "name": "military helmet",
+      "aliases": [
+        "military helmet"
+      ],
+      "rank": 291,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faf5",
+      "glyph": "🫵",
+      "codepoints": "U+1FAF5",
+      "name": "index pointing at the viewer",
+      "aliases": [
+        "index pointing at the viewer"
+      ],
+      "rank": 292,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f611",
+      "glyph": "😑",
+      "codepoints": "U+1F611",
+      "name": "expressionless face",
+      "aliases": [
+        "expressionless face",
+        "无表情"
+      ],
+      "rank": 293,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "面无表情",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f61d",
+      "glyph": "😝",
+      "codepoints": "U+1F61D",
+      "name": "squinting face with tongue",
+      "aliases": [
+        "squinting face with tongue",
+        "眯眼吐舌"
+      ],
+      "rank": 294,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tease",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "眯眼吐舌",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f622",
+      "glyph": "😢",
+      "codepoints": "U+1F622",
+      "name": "crying face",
+      "aliases": [
+        "crying face",
+        "难过流泪"
+      ],
+      "rank": 295,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "sadness",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "难过流泪",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief",
+            "serious-comfort"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f62f",
+      "glyph": "😯",
+      "codepoints": "U+1F62F",
+      "name": "hushed face",
+      "aliases": [
+        "hushed face",
+        "屏息"
+      ],
+      "rank": 296,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "surprise",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "屏息/惊讶",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f636",
+      "glyph": "😶",
+      "codepoints": "U+1F636",
+      "name": "face without mouth",
+      "aliases": [
+        "face without mouth",
+        "无话可说"
+      ],
+      "rank": 297,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "无话可说",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f63e",
+      "glyph": "😾",
+      "codepoints": "U+1F63E",
+      "name": "pouting cat",
+      "aliases": [
+        "pouting cat"
+      ],
+      "rank": 298,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f642",
+      "glyph": "🙂",
+      "codepoints": "U+1F642",
+      "name": "slightly smiling face",
+      "aliases": [
+        "slightly smiling face",
+        "浅笑"
+      ],
+      "rank": 299,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "浅笑（易读成敷衍）",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "mocking-person"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f680",
+      "glyph": "🚀",
+      "codepoints": "U+1F680",
+      "name": "rocket",
+      "aliases": [
+        "rocket"
+      ],
+      "rank": 300,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f6c0-1f3fb",
+      "glyph": "🛀🏻",
+      "codepoints": "U+1F6C0 U+1F3FB",
+      "name": "person taking bath: light skin tone",
+      "aliases": [
+        "person taking bath: light skin tone"
+      ],
+      "rank": 301,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f6f3-fe0f",
+      "glyph": "🛳️",
+      "codepoints": "U+1F6F3 U+FE0F",
+      "name": "passenger ship",
+      "aliases": [
+        "passenger ship"
+      ],
+      "rank": 302,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-23e9",
+      "glyph": "⏩",
+      "codepoints": "U+23E9",
+      "name": "fast-forward button",
+      "aliases": [
+        "fast-forward button"
+      ],
+      "rank": 303,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2603-fe0f",
+      "glyph": "☃️",
+      "codepoints": "U+2603 U+FE0F",
+      "name": "snowman",
+      "aliases": [
+        "snowman"
+      ],
+      "rank": 304,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2604-fe0f",
+      "glyph": "☄️",
+      "codepoints": "U+2604 U+FE0F",
+      "name": "comet",
+      "aliases": [
+        "comet"
+      ],
+      "rank": 305,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-260e-fe0f",
+      "glyph": "☎️",
+      "codepoints": "U+260E U+FE0F",
+      "name": "telephone",
+      "aliases": [
+        "telephone"
+      ],
+      "rank": 306,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2620-fe0f",
+      "glyph": "☠️",
+      "codepoints": "U+2620 U+FE0F",
+      "name": "skull and crossbones",
+      "aliases": [
+        "skull and crossbones"
+      ],
+      "rank": 307,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": "anger",
+      "usages": []
+    },
+    {
+      "id": "emoji-2639-fe0f",
+      "glyph": "☹️",
+      "codepoints": "U+2639 U+FE0F",
+      "name": "frowning face",
+      "aliases": [
+        "frowning face",
+        "皱眉"
+      ],
+      "rank": 308,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "不满/皱眉",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-267e-fe0f",
+      "glyph": "♾️",
+      "codepoints": "U+267E U+FE0F",
+      "name": "infinity",
+      "aliases": [
+        "infinity"
+      ],
+      "rank": 309,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2694-fe0f",
+      "glyph": "⚔️",
+      "codepoints": "U+2694 U+FE0F",
+      "name": "crossed swords",
+      "aliases": [
+        "crossed swords"
+      ],
+      "rank": 310,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2695-fe0f",
+      "glyph": "⚕️",
+      "codepoints": "U+2695 U+FE0F",
+      "name": "medical symbol",
+      "aliases": [
+        "medical symbol"
+      ],
+      "rank": 311,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26bd",
+      "glyph": "⚽",
+      "codepoints": "U+26BD",
+      "name": "soccer ball",
+      "aliases": [
+        "soccer ball"
+      ],
+      "rank": 312,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26d1-fe0f",
+      "glyph": "⛑️",
+      "codepoints": "U+26D1 U+FE0F",
+      "name": "rescue worker’s helmet",
+      "aliases": [
+        "rescue worker’s helmet"
+      ],
+      "rank": 313,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26ea",
+      "glyph": "⛪",
+      "codepoints": "U+26EA",
+      "name": "church",
+      "aliases": [
+        "church"
+      ],
+      "rank": 314,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26f0-fe0f",
+      "glyph": "⛰️",
+      "codepoints": "U+26F0 U+FE0F",
+      "name": "mountain",
+      "aliases": [
+        "mountain"
+      ],
+      "rank": 315,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-26fd",
+      "glyph": "⛽",
+      "codepoints": "U+26FD",
+      "name": "fuel pump",
+      "aliases": [
+        "fuel pump"
+      ],
+      "rank": 316,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1e9-1f1ea",
+      "glyph": "🇩🇪",
+      "codepoints": "U+1F1E9 U+1F1EA",
+      "name": "flag: Germany",
+      "aliases": [
+        "flag: Germany"
+      ],
+      "rank": 317,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1ee-1f1f9",
+      "glyph": "🇮🇹",
+      "codepoints": "U+1F1EE U+1F1F9",
+      "name": "flag: Italy",
+      "aliases": [
+        "flag: Italy"
+      ],
+      "rank": 318,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1f0-1f1f7",
+      "glyph": "🇰🇷",
+      "codepoints": "U+1F1F0 U+1F1F7",
+      "name": "flag: South Korea",
+      "aliases": [
+        "flag: South Korea"
+      ],
+      "rank": 319,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1f2-1f1f3",
+      "glyph": "🇲🇳",
+      "codepoints": "U+1F1F2 U+1F1F3",
+      "name": "flag: Mongolia",
+      "aliases": [
+        "flag: Mongolia"
+      ],
+      "rank": 320,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1f7-1f1fa",
+      "glyph": "🇷🇺",
+      "codepoints": "U+1F1F7 U+1F1FA",
+      "name": "flag: Russia",
+      "aliases": [
+        "flag: Russia"
+      ],
+      "rank": 321,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1fa-1f1f2",
+      "glyph": "🇺🇲",
+      "codepoints": "U+1F1FA U+1F1F2",
+      "name": "flag: U.S. Outlying Islands",
+      "aliases": [
+        "flag: U.S. Outlying Islands"
+      ],
+      "rank": 322,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1fa-1f1f3",
+      "glyph": "🇺🇳",
+      "codepoints": "U+1F1FA U+1F1F3",
+      "name": "flag: United Nations",
+      "aliases": [
+        "flag: United Nations"
+      ],
+      "rank": 323,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f1fc-1f1f8",
+      "glyph": "🇼🇸",
+      "codepoints": "U+1F1FC U+1F1F8",
+      "name": "flag: Samoa",
+      "aliases": [
+        "flag: Samoa"
+      ],
+      "rank": 324,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2702-fe0f",
+      "glyph": "✂️",
+      "codepoints": "U+2702 U+FE0F",
+      "name": "scissors",
+      "aliases": [
+        "scissors"
+      ],
+      "rank": 325,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2716-fe0f",
+      "glyph": "✖️",
+      "codepoints": "U+2716 U+FE0F",
+      "name": "multiply",
+      "aliases": [
+        "multiply"
+      ],
+      "rank": 326,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-2757",
+      "glyph": "❗",
+      "codepoints": "U+2757",
+      "name": "red exclamation mark",
+      "aliases": [
+        "red exclamation mark"
+      ],
+      "rank": 327,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f30e",
+      "glyph": "🌎",
+      "codepoints": "U+1F30E",
+      "name": "globe showing Americas",
+      "aliases": [
+        "globe showing Americas"
+      ],
+      "rank": 328,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f310",
+      "glyph": "🌐",
+      "codepoints": "U+1F310",
+      "name": "globe with meridians",
+      "aliases": [
+        "globe with meridians"
+      ],
+      "rank": 329,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f327-fe0f",
+      "glyph": "🌧️",
+      "codepoints": "U+1F327 U+FE0F",
+      "name": "cloud with rain",
+      "aliases": [
+        "cloud with rain"
+      ],
+      "rank": 330,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f32c-fe0f",
+      "glyph": "🌬️",
+      "codepoints": "U+1F32C U+FE0F",
+      "name": "wind face",
+      "aliases": [
+        "wind face"
+      ],
+      "rank": 331,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f332",
+      "glyph": "🌲",
+      "codepoints": "U+1F332",
+      "name": "evergreen tree",
+      "aliases": [
+        "evergreen tree"
+      ],
+      "rank": 332,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f336-fe0e",
+      "glyph": null,
+      "codepoints": null,
+      "name": "hot pepper (text-presentation variant)",
+      "aliases": [
+        "hot pepper (text-presentation variant)"
+      ],
+      "rank": 333,
+      "enabled": false,
+      "review": "needs-review",
+      "reason": "原形为 U+1F336 U+FE0E（文本呈现选择符），不在官方 emoji 表内；保留榜项，禁止自动发送",
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f337",
+      "glyph": "🌷",
+      "codepoints": "U+1F337",
+      "name": "tulip",
+      "aliases": [
+        "tulip"
+      ],
+      "rank": 334,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f33c",
+      "glyph": "🌼",
+      "codepoints": "U+1F33C",
+      "name": "blossom",
+      "aliases": [
+        "blossom"
+      ],
+      "rank": 335,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f343",
+      "glyph": "🍃",
+      "codepoints": "U+1F343",
+      "name": "leaf fluttering in wind",
+      "aliases": [
+        "leaf fluttering in wind"
+      ],
+      "rank": 336,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f35c",
+      "glyph": "🍜",
+      "codepoints": "U+1F35C",
+      "name": "steaming bowl",
+      "aliases": [
+        "steaming bowl"
+      ],
+      "rank": 337,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f35f",
+      "glyph": "🍟",
+      "codepoints": "U+1F35F",
+      "name": "french fries",
+      "aliases": [
+        "french fries"
+      ],
+      "rank": 338,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f360",
+      "glyph": "🍠",
+      "codepoints": "U+1F360",
+      "name": "roasted sweet potato",
+      "aliases": [
+        "roasted sweet potato"
+      ],
+      "rank": 339,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f373",
+      "glyph": "🍳",
+      "codepoints": "U+1F373",
+      "name": "cooking",
+      "aliases": [
+        "cooking"
+      ],
+      "rank": 340,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f375",
+      "glyph": "🍵",
+      "codepoints": "U+1F375",
+      "name": "teacup without handle",
+      "aliases": [
+        "teacup without handle"
+      ],
+      "rank": 341,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f37e",
+      "glyph": "🍾",
+      "codepoints": "U+1F37E",
+      "name": "bottle with popping cork",
+      "aliases": [
+        "bottle with popping cork"
+      ],
+      "rank": 342,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f382",
+      "glyph": "🎂",
+      "codepoints": "U+1F382",
+      "name": "birthday cake",
+      "aliases": [
+        "birthday cake"
+      ],
+      "rank": 343,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f388",
+      "glyph": "🎈",
+      "codepoints": "U+1F388",
+      "name": "balloon",
+      "aliases": [
+        "balloon"
+      ],
+      "rank": 344,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f38a",
+      "glyph": "🎊",
+      "codepoints": "U+1F38A",
+      "name": "confetti ball",
+      "aliases": [
+        "confetti ball"
+      ],
+      "rank": 345,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f393",
+      "glyph": "🎓",
+      "codepoints": "U+1F393",
+      "name": "graduation cap",
+      "aliases": [
+        "graduation cap"
+      ],
+      "rank": 346,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f396-fe0f",
+      "glyph": "🎖️",
+      "codepoints": "U+1F396 U+FE0F",
+      "name": "military medal",
+      "aliases": [
+        "military medal"
+      ],
+      "rank": 347,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3a4",
+      "glyph": "🎤",
+      "codepoints": "U+1F3A4",
+      "name": "microphone",
+      "aliases": [
+        "microphone"
+      ],
+      "rank": 348,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3a6",
+      "glyph": "🎦",
+      "codepoints": "U+1F3A6",
+      "name": "cinema",
+      "aliases": [
+        "cinema"
+      ],
+      "rank": 349,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3a9",
+      "glyph": "🎩",
+      "codepoints": "U+1F3A9",
+      "name": "top hat",
+      "aliases": [
+        "top hat"
+      ],
+      "rank": 350,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3ab",
+      "glyph": "🎫",
+      "codepoints": "U+1F3AB",
+      "name": "ticket",
+      "aliases": [
+        "ticket"
+      ],
+      "rank": 351,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3b8",
+      "glyph": "🎸",
+      "codepoints": "U+1F3B8",
+      "name": "guitar",
+      "aliases": [
+        "guitar"
+      ],
+      "rank": 352,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3c3",
+      "glyph": "🏃",
+      "codepoints": "U+1F3C3",
+      "name": "person running",
+      "aliases": [
+        "person running"
+      ],
+      "rank": 353,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3c3-200d-2642-fe0f",
+      "glyph": "🏃‍♂️",
+      "codepoints": "U+1F3C3 U+200D U+2642 U+FE0F",
+      "name": "man running",
+      "aliases": [
+        "man running"
+      ],
+      "rank": 354,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3c6",
+      "glyph": "🏆",
+      "codepoints": "U+1F3C6",
+      "name": "trophy",
+      "aliases": [
+        "trophy"
+      ],
+      "rank": 355,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3c7",
+      "glyph": "🏇",
+      "codepoints": "U+1F3C7",
+      "name": "horse racing",
+      "aliases": [
+        "horse racing"
+      ],
+      "rank": 356,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3ca-1f3fb-200d-2640-fe0f",
+      "glyph": "🏊🏻‍♀️",
+      "codepoints": "U+1F3CA U+1F3FB U+200D U+2640 U+FE0F",
+      "name": "woman swimming: light skin tone",
+      "aliases": [
+        "woman swimming: light skin tone"
+      ],
+      "rank": 357,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3d8-fe0f",
+      "glyph": "🏘️",
+      "codepoints": "U+1F3D8 U+FE0F",
+      "name": "houses",
+      "aliases": [
+        "houses"
+      ],
+      "rank": 358,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3eb",
+      "glyph": "🏫",
+      "codepoints": "U+1F3EB",
+      "name": "school",
+      "aliases": [
+        "school"
+      ],
+      "rank": 359,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f3ed",
+      "glyph": "🏭",
+      "codepoints": "U+1F3ED",
+      "name": "factory",
+      "aliases": [
+        "factory"
+      ],
+      "rank": 360,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f404",
+      "glyph": "🐄",
+      "codepoints": "U+1F404",
+      "name": "cow",
+      "aliases": [
+        "cow"
+      ],
+      "rank": 361,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f406",
+      "glyph": "🐆",
+      "codepoints": "U+1F406",
+      "name": "leopard",
+      "aliases": [
+        "leopard"
+      ],
+      "rank": 362,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f416",
+      "glyph": "🐖",
+      "codepoints": "U+1F416",
+      "name": "pig",
+      "aliases": [
+        "pig"
+      ],
+      "rank": 363,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f41b",
+      "glyph": "🐛",
+      "codepoints": "U+1F41B",
+      "name": "bug",
+      "aliases": [
+        "bug"
+      ],
+      "rank": 364,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f41c",
+      "glyph": "🐜",
+      "codepoints": "U+1F41C",
+      "name": "ant",
+      "aliases": [
+        "ant"
+      ],
+      "rank": 365,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f423",
+      "glyph": "🐣",
+      "codepoints": "U+1F423",
+      "name": "hatching chick",
+      "aliases": [
+        "hatching chick"
+      ],
+      "rank": 366,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f424",
+      "glyph": "🐤",
+      "codepoints": "U+1F424",
+      "name": "baby chick",
+      "aliases": [
+        "baby chick"
+      ],
+      "rank": 367,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f425",
+      "glyph": "🐥",
+      "codepoints": "U+1F425",
+      "name": "front-facing baby chick",
+      "aliases": [
+        "front-facing baby chick"
+      ],
+      "rank": 368,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f426-200d-1f525",
+      "glyph": "🐦‍🔥",
+      "codepoints": "U+1F426 U+200D U+1F525",
+      "name": "phoenix",
+      "aliases": [
+        "phoenix"
+      ],
+      "rank": 369,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f42d",
+      "glyph": "🐭",
+      "codepoints": "U+1F42D",
+      "name": "mouse face",
+      "aliases": [
+        "mouse face"
+      ],
+      "rank": 370,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f434",
+      "glyph": "🐴",
+      "codepoints": "U+1F434",
+      "name": "horse face",
+      "aliases": [
+        "horse face"
+      ],
+      "rank": 371,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f439",
+      "glyph": "🐹",
+      "codepoints": "U+1F439",
+      "name": "hamster",
+      "aliases": [
+        "hamster"
+      ],
+      "rank": 372,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f45b",
+      "glyph": "👛",
+      "codepoints": "U+1F45B",
+      "name": "purse",
+      "aliases": [
+        "purse"
+      ],
+      "rank": 373,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f463",
+      "glyph": "👣",
+      "codepoints": "U+1F463",
+      "name": "footprints",
+      "aliases": [
+        "footprints"
+      ],
+      "rank": 374,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f466",
+      "glyph": "👦",
+      "codepoints": "U+1F466",
+      "name": "boy",
+      "aliases": [
+        "boy"
+      ],
+      "rank": 375,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f467",
+      "glyph": "👧",
+      "codepoints": "U+1F467",
+      "name": "girl",
+      "aliases": [
+        "girl"
+      ],
+      "rank": 376,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f468",
+      "glyph": "👨",
+      "codepoints": "U+1F468",
+      "name": "man",
+      "aliases": [
+        "man"
+      ],
+      "rank": 377,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f468-1f3ff-200d-1f9b1",
+      "glyph": "👨🏿‍🦱",
+      "codepoints": "U+1F468 U+1F3FF U+200D U+1F9B1",
+      "name": "man: dark skin tone, curly hair",
+      "aliases": [
+        "man: dark skin tone, curly hair"
+      ],
+      "rank": 378,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f468-1f3fb-200d-1f9b3",
+      "glyph": "👨🏻‍🦳",
+      "codepoints": "U+1F468 U+1F3FB U+200D U+1F9B3",
+      "name": "man: light skin tone, white hair",
+      "aliases": [
+        "man: light skin tone, white hair"
+      ],
+      "rank": 379,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f469-200d-1f3eb",
+      "glyph": "👩‍🏫",
+      "codepoints": "U+1F469 U+200D U+1F3EB",
+      "name": "woman teacher",
+      "aliases": [
+        "woman teacher"
+      ],
+      "rank": 380,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f46b",
+      "glyph": "👫",
+      "codepoints": "U+1F46B",
+      "name": "woman and man holding hands",
+      "aliases": [
+        "woman and man holding hands"
+      ],
+      "rank": 381,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f46e-1f3fb",
+      "glyph": "👮🏻",
+      "codepoints": "U+1F46E U+1F3FB",
+      "name": "police officer: light skin tone",
+      "aliases": [
+        "police officer: light skin tone"
+      ],
+      "rank": 382,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f46e-1f3fb-200d-2640-fe0f",
+      "glyph": "👮🏻‍♀️",
+      "codepoints": "U+1F46E U+1F3FB U+200D U+2640 U+FE0F",
+      "name": "woman police officer: light skin tone",
+      "aliases": [
+        "woman police officer: light skin tone"
+      ],
+      "rank": 383,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f476-1f3fb",
+      "glyph": "👶🏻",
+      "codepoints": "U+1F476 U+1F3FB",
+      "name": "baby: light skin tone",
+      "aliases": [
+        "baby: light skin tone"
+      ],
+      "rank": 384,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f47a",
+      "glyph": "👺",
+      "codepoints": "U+1F47A",
+      "name": "goblin",
+      "aliases": [
+        "goblin"
+      ],
+      "rank": 385,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f47e",
+      "glyph": "👾",
+      "codepoints": "U+1F47E",
+      "name": "alien monster",
+      "aliases": [
+        "alien monster"
+      ],
+      "rank": 386,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f482",
+      "glyph": "💂",
+      "codepoints": "U+1F482",
+      "name": "guard",
+      "aliases": [
+        "guard"
+      ],
+      "rank": 387,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f48b",
+      "glyph": "💋",
+      "codepoints": "U+1F48B",
+      "name": "kiss mark",
+      "aliases": [
+        "kiss mark"
+      ],
+      "rank": 388,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f48e",
+      "glyph": "💎",
+      "codepoints": "U+1F48E",
+      "name": "gem stone",
+      "aliases": [
+        "gem stone"
+      ],
+      "rank": 389,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a1",
+      "glyph": "💡",
+      "codepoints": "U+1F4A1",
+      "name": "light bulb",
+      "aliases": [
+        "light bulb"
+      ],
+      "rank": 390,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a7",
+      "glyph": "💧",
+      "codepoints": "U+1F4A7",
+      "name": "droplet",
+      "aliases": [
+        "droplet"
+      ],
+      "rank": 391,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4a8",
+      "glyph": "💨",
+      "codepoints": "U+1F4A8",
+      "name": "dashing away",
+      "aliases": [
+        "dashing away"
+      ],
+      "rank": 392,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4af",
+      "glyph": "💯",
+      "codepoints": "U+1F4AF",
+      "name": "hundred points",
+      "aliases": [
+        "hundred points"
+      ],
+      "rank": 393,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4b8",
+      "glyph": "💸",
+      "codepoints": "U+1F4B8",
+      "name": "money with wings",
+      "aliases": [
+        "money with wings"
+      ],
+      "rank": 394,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4c8",
+      "glyph": "📈",
+      "codepoints": "U+1F4C8",
+      "name": "chart increasing",
+      "aliases": [
+        "chart increasing"
+      ],
+      "rank": 395,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4cc",
+      "glyph": "📌",
+      "codepoints": "U+1F4CC",
+      "name": "pushpin",
+      "aliases": [
+        "pushpin"
+      ],
+      "rank": 396,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4da",
+      "glyph": "📚",
+      "codepoints": "U+1F4DA",
+      "name": "books",
+      "aliases": [
+        "books"
+      ],
+      "rank": 397,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4df",
+      "glyph": "📟",
+      "codepoints": "U+1F4DF",
+      "name": "pager",
+      "aliases": [
+        "pager"
+      ],
+      "rank": 398,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4fa",
+      "glyph": "📺",
+      "codepoints": "U+1F4FA",
+      "name": "television",
+      "aliases": [
+        "television"
+      ],
+      "rank": 399,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f4fb",
+      "glyph": "📻",
+      "codepoints": "U+1F4FB",
+      "name": "radio",
+      "aliases": [
+        "radio"
+      ],
+      "rank": 400,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f505",
+      "glyph": "🔅",
+      "codepoints": "U+1F505",
+      "name": "dim button",
+      "aliases": [
+        "dim button"
+      ],
+      "rank": 401,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f50d",
+      "glyph": "🔍",
+      "codepoints": "U+1F50D",
+      "name": "magnifying glass tilted left",
+      "aliases": [
+        "magnifying glass tilted left"
+      ],
+      "rank": 402,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f511",
+      "glyph": "🔑",
+      "codepoints": "U+1F511",
+      "name": "key",
+      "aliases": [
+        "key"
+      ],
+      "rank": 403,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f512",
+      "glyph": "🔒",
+      "codepoints": "U+1F512",
+      "name": "locked",
+      "aliases": [
+        "locked"
+      ],
+      "rank": 404,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f51b",
+      "glyph": "🔛",
+      "codepoints": "U+1F51B",
+      "name": "ON! arrow",
+      "aliases": [
+        "ON! arrow"
+      ],
+      "rank": 405,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f51d",
+      "glyph": "🔝",
+      "codepoints": "U+1F51D",
+      "name": "TOP arrow",
+      "aliases": [
+        "TOP arrow"
+      ],
+      "rank": 406,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f528",
+      "glyph": "🔨",
+      "codepoints": "U+1F528",
+      "name": "hammer",
+      "aliases": [
+        "hammer"
+      ],
+      "rank": 407,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f52b",
+      "glyph": "🔫",
+      "codepoints": "U+1F52B",
+      "name": "water pistol",
+      "aliases": [
+        "water pistol"
+      ],
+      "rank": 408,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f55a",
+      "glyph": "🕚",
+      "codepoints": "U+1F55A",
+      "name": "eleven o’clock",
+      "aliases": [
+        "eleven o’clock"
+      ],
+      "rank": 409,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f573-fe0f",
+      "glyph": "🕳️",
+      "codepoints": "U+1F573 U+FE0F",
+      "name": "hole",
+      "aliases": [
+        "hole"
+      ],
+      "rank": 410,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f575-1f3fb",
+      "glyph": "🕵🏻",
+      "codepoints": "U+1F575 U+1F3FB",
+      "name": "detective: light skin tone",
+      "aliases": [
+        "detective: light skin tone"
+      ],
+      "rank": 411,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f5a4",
+      "glyph": "🖤",
+      "codepoints": "U+1F5A4",
+      "name": "black heart",
+      "aliases": [
+        "black heart"
+      ],
+      "rank": 412,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f5b1-fe0f",
+      "glyph": "🖱️",
+      "codepoints": "U+1F5B1 U+FE0F",
+      "name": "computer mouse",
+      "aliases": [
+        "computer mouse"
+      ],
+      "rank": 413,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f5bc-fe0f",
+      "glyph": "🖼️",
+      "codepoints": "U+1F5BC U+FE0F",
+      "name": "framed picture",
+      "aliases": [
+        "framed picture"
+      ],
+      "rank": 414,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f5dc-fe0f",
+      "glyph": "🗜️",
+      "codepoints": "U+1F5DC U+FE0F",
+      "name": "clamp",
+      "aliases": [
+        "clamp"
+      ],
+      "rank": 415,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f910",
+      "glyph": "🤐",
+      "codepoints": "U+1F910",
+      "name": "zipper-mouth face",
+      "aliases": [
+        "zipper-mouth face",
+        "闭嘴"
+      ],
+      "rank": 416,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "闭嘴/保密",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f911",
+      "glyph": "🤑",
+      "codepoints": "U+1F911",
+      "name": "money-mouth face",
+      "aliases": [
+        "money-mouth face"
+      ],
+      "rank": 417,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tease",
+      "usages": []
+    },
+    {
+      "id": "emoji-1f927",
+      "glyph": "🤧",
+      "codepoints": "U+1F927",
+      "name": "sneezing face",
+      "aliases": [
+        "sneezing face",
+        "打喷嚏"
+      ],
+      "rank": 418,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "打喷嚏/感冒",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f935",
+      "glyph": "🤵",
+      "codepoints": "U+1F935",
+      "name": "person in tuxedo",
+      "aliases": [
+        "person in tuxedo"
+      ],
+      "rank": 419,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f940",
+      "glyph": "🥀",
+      "codepoints": "U+1F940",
+      "name": "wilted flower",
+      "aliases": [
+        "wilted flower"
+      ],
+      "rank": 420,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f951",
+      "glyph": "🥑",
+      "codepoints": "U+1F951",
+      "name": "avocado",
+      "aliases": [
+        "avocado"
+      ],
+      "rank": 421,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f952",
+      "glyph": "🥒",
+      "codepoints": "U+1F952",
+      "name": "cucumber",
+      "aliases": [
+        "cucumber"
+      ],
+      "rank": 422,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f95b",
+      "glyph": "🥛",
+      "codepoints": "U+1F95B",
+      "name": "glass of milk",
+      "aliases": [
+        "glass of milk"
+      ],
+      "rank": 423,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f961",
+      "glyph": "🥡",
+      "codepoints": "U+1F961",
+      "name": "takeout box",
+      "aliases": [
+        "takeout box"
+      ],
+      "rank": 424,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f966",
+      "glyph": "🥦",
+      "codepoints": "U+1F966",
+      "name": "broccoli",
+      "aliases": [
+        "broccoli"
+      ],
+      "rank": 425,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f96c",
+      "glyph": "🥬",
+      "codepoints": "U+1F96C",
+      "name": "leafy green",
+      "aliases": [
+        "leafy green"
+      ],
+      "rank": 426,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f96d",
+      "glyph": "🥭",
+      "codepoints": "U+1F96D",
+      "name": "mango",
+      "aliases": [
+        "mango"
+      ],
+      "rank": 427,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f980",
+      "glyph": "🦀",
+      "codepoints": "U+1F980",
+      "name": "crab",
+      "aliases": [
+        "crab"
+      ],
+      "rank": 428,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f983",
+      "glyph": "🦃",
+      "codepoints": "U+1F983",
+      "name": "turkey",
+      "aliases": [
+        "turkey"
+      ],
+      "rank": 429,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f985",
+      "glyph": "🦅",
+      "codepoints": "U+1F985",
+      "name": "eagle",
+      "aliases": [
+        "eagle"
+      ],
+      "rank": 430,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f987",
+      "glyph": "🦇",
+      "codepoints": "U+1F987",
+      "name": "bat",
+      "aliases": [
+        "bat"
+      ],
+      "rank": 431,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f98d",
+      "glyph": "🦍",
+      "codepoints": "U+1F98D",
+      "name": "gorilla",
+      "aliases": [
+        "gorilla"
+      ],
+      "rank": 432,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f99f",
+      "glyph": "🦟",
+      "codepoints": "U+1F99F",
+      "name": "mosquito",
+      "aliases": [
+        "mosquito"
+      ],
+      "rank": 433,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9a2",
+      "glyph": "🦢",
+      "codepoints": "U+1F9A2",
+      "name": "swan",
+      "aliases": [
+        "swan"
+      ],
+      "rank": 434,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9b1",
+      "glyph": null,
+      "codepoints": null,
+      "name": "curly hair (emoji component)",
+      "aliases": [
+        "curly hair (emoji component)"
+      ],
+      "rank": 435,
+      "enabled": false,
+      "review": "needs-review",
+      "reason": "U+1F9B1 在官方表中是 component（发色组件），单独出现不是 emoji；保留榜项，禁止自动发送",
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9ba",
+      "glyph": "🦺",
+      "codepoints": "U+1F9BA",
+      "name": "safety vest",
+      "aliases": [
+        "safety vest"
+      ],
+      "rank": 436,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9d1-200d-1f384",
+      "glyph": "🧑‍🎄",
+      "codepoints": "U+1F9D1 U+200D U+1F384",
+      "name": "Mx Claus",
+      "aliases": [
+        "Mx Claus"
+      ],
+      "rank": 437,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9d1-200d-1f3eb",
+      "glyph": "🧑‍🏫",
+      "codepoints": "U+1F9D1 U+200D U+1F3EB",
+      "name": "teacher",
+      "aliases": [
+        "teacher"
+      ],
+      "rank": 438,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9d2",
+      "glyph": "🧒",
+      "codepoints": "U+1F9D2",
+      "name": "child",
+      "aliases": [
+        "child"
+      ],
+      "rank": 439,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9d8-200d-2642-fe0f",
+      "glyph": "🧘‍♂️",
+      "codepoints": "U+1F9D8 U+200D U+2642 U+FE0F",
+      "name": "man in lotus position",
+      "aliases": [
+        "man in lotus position"
+      ],
+      "rank": 440,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9d9-1f3fb-200d-2642-fe0f",
+      "glyph": "🧙🏻‍♂️",
+      "codepoints": "U+1F9D9 U+1F3FB U+200D U+2642 U+FE0F",
+      "name": "man mage: light skin tone",
+      "aliases": [
+        "man mage: light skin tone"
+      ],
+      "rank": 441,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9e7",
+      "glyph": "🧧",
+      "codepoints": "U+1F9E7",
+      "name": "red envelope",
+      "aliases": [
+        "red envelope"
+      ],
+      "rank": 442,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f9fb",
+      "glyph": "🧻",
+      "codepoints": "U+1F9FB",
+      "name": "roll of paper",
+      "aliases": [
+        "roll of paper"
+      ],
+      "rank": 443,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fa72",
+      "glyph": "🩲",
+      "codepoints": "U+1FA72",
+      "name": "briefs",
+      "aliases": [
+        "briefs"
+      ],
+      "rank": 444,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fa77",
+      "glyph": "🩷",
+      "codepoints": "U+1FA77",
+      "name": "pink heart",
+      "aliases": [
+        "pink heart"
+      ],
+      "rank": 445,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faa1",
+      "glyph": "🪡",
+      "codepoints": "U+1FAA1",
+      "name": "sewing needle",
+      "aliases": [
+        "sewing needle"
+      ],
+      "rank": 446,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faa8",
+      "glyph": "🪨",
+      "codepoints": "U+1FAA8",
+      "name": "rock",
+      "aliases": [
+        "rock"
+      ],
+      "rank": 447,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1faaa",
+      "glyph": "🪪",
+      "codepoints": "U+1FAAA",
+      "name": "identification card",
+      "aliases": [
+        "identification card"
+      ],
+      "rank": 448,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fac4",
+      "glyph": "🫄",
+      "codepoints": "U+1FAC4",
+      "name": "pregnant person",
+      "aliases": [
+        "pregnant person"
+      ],
+      "rank": 449,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1face",
+      "glyph": "🫎",
+      "codepoints": "U+1FACE",
+      "name": "moose",
+      "aliases": [
+        "moose"
+      ],
+      "rank": 450,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fad0",
+      "glyph": "🫐",
+      "codepoints": "U+1FAD0",
+      "name": "blueberries",
+      "aliases": [
+        "blueberries"
+      ],
+      "rank": 451,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1fae3",
+      "glyph": "🫣",
+      "codepoints": "U+1FAE3",
+      "name": "face with peeking eye",
+      "aliases": [
+        "face with peeking eye",
+        "偷看"
+      ],
+      "rank": 452,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "偷看/不敢看",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1faf6",
+      "glyph": "🫶",
+      "codepoints": "U+1FAF6",
+      "name": "heart hands",
+      "aliases": [
+        "heart hands"
+      ],
+      "rank": 453,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f609",
+      "glyph": "😉",
+      "codepoints": "U+1F609",
+      "name": "winking face",
+      "aliases": [
+        "winking face",
+        "眨眼"
+      ],
+      "rank": 454,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "joy",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "眨眼/俏皮",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f60c",
+      "glyph": "😌",
+      "codepoints": "U+1F60C",
+      "name": "relieved face",
+      "aliases": [
+        "relieved face",
+        "安心"
+      ],
+      "rank": 455,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "安心/松口气",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f613",
+      "glyph": "😓",
+      "codepoints": "U+1F613",
+      "name": "downcast face with sweat",
+      "aliases": [
+        "downcast face with sweat",
+        "尴尬汗"
+      ],
+      "rank": 456,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "尴尬汗/无奈",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f614",
+      "glyph": "😔",
+      "codepoints": "U+1F614",
+      "name": "pensive face",
+      "aliases": [
+        "pensive face",
+        "低落"
+      ],
+      "rank": 457,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "沉思/低落",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f61b",
+      "glyph": "😛",
+      "codepoints": "U+1F61B",
+      "name": "face with tongue",
+      "aliases": [
+        "face with tongue",
+        "吐舌"
+      ],
+      "rank": 458,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "tease",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "吐舌",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": []
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f61f",
+      "glyph": "😟",
+      "codepoints": "U+1F61F",
+      "name": "worried face",
+      "aliases": [
+        "worried face",
+        "担心"
+      ],
+      "rank": 459,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "担心",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f625",
+      "glyph": "😥",
+      "codepoints": "U+1F625",
+      "name": "sad but relieved face",
+      "aliases": [
+        "sad but relieved face",
+        "松口气"
+      ],
+      "rank": 460,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": "sadness",
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "松口气又难过",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f627",
+      "glyph": "😧",
+      "codepoints": "U+1F627",
+      "name": "anguished face",
+      "aliases": [
+        "anguished face",
+        "痛苦"
+      ],
+      "rank": 461,
+      "enabled": true,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": [
+        {
+          "purpose": "tone",
+          "label": "痛苦/焦虑",
+          "requiresTopic": false,
+          "topicHint": "",
+          "forbidden": [
+            "grief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emoji-1f647",
+      "glyph": "🙇",
+      "codepoints": "U+1F647",
+      "name": "person bowing",
+      "aliases": [
+        "person bowing"
+      ],
+      "rank": 462,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f647-200d-2640-fe0f",
+      "glyph": "🙇‍♀️",
+      "codepoints": "U+1F647 U+200D U+2640 U+FE0F",
+      "name": "woman bowing",
+      "aliases": [
+        "woman bowing"
+      ],
+      "rank": 463,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f649",
+      "glyph": "🙉",
+      "codepoints": "U+1F649",
+      "name": "hear-no-evil monkey",
+      "aliases": [
+        "hear-no-evil monkey"
+      ],
+      "rank": 464,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f64a",
+      "glyph": "🙊",
+      "codepoints": "U+1F64A",
+      "name": "speak-no-evil monkey",
+      "aliases": [
+        "speak-no-evil monkey"
+      ],
+      "rank": 465,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f687",
+      "glyph": "🚇",
+      "codepoints": "U+1F687",
+      "name": "metro",
+      "aliases": [
+        "metro"
+      ],
+      "rank": 466,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f694",
+      "glyph": "🚔",
+      "codepoints": "U+1F694",
+      "name": "oncoming police car",
+      "aliases": [
+        "oncoming police car"
+      ],
+      "rank": 467,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f697",
+      "glyph": "🚗",
+      "codepoints": "U+1F697",
+      "name": "automobile",
+      "aliases": [
+        "automobile"
+      ],
+      "rank": 468,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f6a8",
+      "glyph": "🚨",
+      "codepoints": "U+1F6A8",
+      "name": "police car light",
+      "aliases": [
+        "police car light"
+      ],
+      "rank": 469,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f6ac",
+      "glyph": "🚬",
+      "codepoints": "U+1F6AC",
+      "name": "cigarette",
+      "aliases": [
+        "cigarette"
+      ],
+      "rank": 470,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f6cf-fe0f",
+      "glyph": "🛏️",
+      "codepoints": "U+1F6CF U+FE0F",
+      "name": "bed",
+      "aliases": [
+        "bed"
+      ],
+      "rank": 471,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f6e9-fe0f",
+      "glyph": "🛩️",
+      "codepoints": "U+1F6E9 U+FE0F",
+      "name": "small airplane",
+      "aliases": [
+        "small airplane"
+      ],
+      "rank": 472,
+      "enabled": false,
+      "review": "normalized",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f7e2",
+      "glyph": "🟢",
+      "codepoints": "U+1F7E2",
+      "name": "green circle",
+      "aliases": [
+        "green circle"
+      ],
+      "rank": 473,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f7e5",
+      "glyph": "🟥",
+      "codepoints": "U+1F7E5",
+      "name": "red square",
+      "aliases": [
+        "red square"
+      ],
+      "rank": 474,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f250",
+      "glyph": "🉐",
+      "codepoints": "U+1F250",
+      "name": "Japanese “bargain” button",
+      "aliases": [
+        "Japanese “bargain” button"
+      ],
+      "rank": 475,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f232",
+      "glyph": "🈲",
+      "codepoints": "U+1F232",
+      "name": "Japanese “prohibited” button",
+      "aliases": [
+        "Japanese “prohibited” button"
+      ],
+      "rank": 476,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f235",
+      "glyph": "🈵",
+      "codepoints": "U+1F235",
+      "name": "Japanese “no vacancy” button",
+      "aliases": [
+        "Japanese “no vacancy” button"
+      ],
+      "rank": 477,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f238",
+      "glyph": "🈸",
+      "codepoints": "U+1F238",
+      "name": "Japanese “application” button",
+      "aliases": [
+        "Japanese “application” button"
+      ],
+      "rank": 478,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    },
+    {
+      "id": "emoji-1f198",
+      "glyph": "🆘",
+      "codepoints": "U+1F198",
+      "name": "SOS button",
+      "aliases": [
+        "SOS button"
+      ],
+      "rank": 479,
+      "enabled": false,
+      "review": "canonical",
+      "reason": null,
+      "affect": null,
+      "usages": []
+    }
+  ]
+}

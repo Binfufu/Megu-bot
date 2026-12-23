@@ -73,12 +73,50 @@ export function stripInjectedBlocks(text) {
 }
 
 /**
+ * **抽出 `[[bridge-inject scene]]` 块的正文**(群聊锚点第一版,2026-12-09)。
+ *
+ * 群背景是当轮临时注入:归档/历史要剥掉它,但**复盘必须还看得见"群里当时说了什么"**。
+ * 所以在 `stripInjectedBlocks` 之前先把它捞出来。截断块(只有开标记)按"到文末"处理,
+ * 与 `stripInjectMarks` 同口径。纯函数,没有标记就返回空数组(不猜)。
+ *
+ * @param {string} text
+ * @returns {string[]} 每个 scene 块的正文行(去掉首尾空行)
+ */
+export function extractSceneBlocks(text) {
+  const src = String(text ?? '');
+  const open = '[[bridge-inject scene]]';
+  const close = '[[/bridge-inject]]';
+  const out = [];
+  let from = 0;
+  for (;;) {
+    const start = src.indexOf(open, from);
+    if (start < 0) break;
+    const bodyStart = start + open.length;
+    const end = src.indexOf(close, bodyStart);
+    const body = end < 0 ? src.slice(bodyStart) : src.slice(bodyStart, end);
+    for (const line of body.split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed !== '') out.push(trimmed);
+    }
+    if (end < 0) break; // 截断块:到文末,不猜后面还有没有别的块
+    from = end + close.length;
+  }
+  return out;
+}
+
+/**
  * 把一条 `user/message` 拆成"触发语 + 别人说的话"。
+ *
+ * ⚠️ 群聊锚点第一版(2026-12-09):群背景现在包在 `[[bridge-inject scene]]` 里(当轮临时注入,
+ * 不许留在历史)。`stripInjectedBlocks` 会把它整块剥掉 ⇒ 复盘里的群上下文会**整体消失**。
+ * 所以这里**先抽 scene 块正文当 context,再剥标记**。旧的裸格式路径保持不变
+ * (「老行为不许退」那条断言用的是裸文本)。
  *
  * @param {string} text
  * @returns {{trigger: string, context: string[]}}
  */
 export function splitPrompt(text) {
+  const sceneContext = extractSceneBlocks(text);
   // ⚠️ 1.106.5(D177):**先整块剥掉框架/桥注入的东西**,再逐行拆 —— 顺序反了的话,
   //    交接块的第 2 行、`<system-reminder>`、`Current runtime context.` 都会成了"触发语"。
   const source = stripInjectedBlocks(text);
@@ -93,7 +131,7 @@ export function splitPrompt(text) {
       .map((line) => line.replace(/^\[(群聊|私聊)\]\s*/, '').trim())
       .filter((line) => !BRIDGE_NOTES.test(line))
       .filter((line) => line !== '');
-    return { trigger: kept[0] ?? '', context: [] };
+    return { trigger: kept[0] ?? '', context: sceneContext };
   }
   const context = [];
   for (const line of lines.slice(headIndex + 1)) {

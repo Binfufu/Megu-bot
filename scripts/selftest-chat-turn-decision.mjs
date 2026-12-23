@@ -42,6 +42,12 @@ import { turnPolicyFor } from '../src/serious.js';
 import { wrapInject } from '../src/inject-mark.js';
 import { ENCYCLOPEDIA_NOTE } from '../src/kb.js';
 import { PACK_PARAM_SPECS, validatePackParams } from '../src/pack-params.js';
+import {
+  chooseLibraryEmoji,
+  emojiLineFor,
+  recentLibraryEmoji,
+  rememberLibraryEmoji,
+} from '../src/spoken-emoji.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readIndex = () => fs.readFileSync(path.join(ROOT, 'src', 'index.js'), 'utf8');
@@ -143,6 +149,13 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     splitSpokenLines,
     maybeSpokenEmoji: () => null,
     recentSpokenEmoji: [],
+    // 「按回复内容选表情」(2026-12-11):**真模块**进沙箱;本套件不建库 ⇒ 生效快照为 null
+    // ⇒ 迁移入口安静地不插装饰(不回退旧池),于是本套件原有的 payload 判据一个字不变。
+    emojiLibraryStore: { effective: () => null },
+    chooseLibraryEmoji,
+    emojiLineFor,
+    recentLibraryEmoji,
+    rememberLibraryEmoji,
     renderBurst,
     mergeInstruction,
     isSilentReply,
@@ -162,6 +175,7 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     rememberTurnMode: () => { throw new Error('生产路径不许再写旧 lastTurnMode'); },
     lastGroupMessage,
     groupTimers: new Map(),
+    leaveFloor: () => {},
     lastGroupActivity: new Map(),
     lastGroupHumanAt: new Map(),
     lastBotUtteranceAt: new Map(),
@@ -255,7 +269,28 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     noteGroupEngagement: () => {},
     rememberConversationImages: () => {},
     // 2026-11-24：补图账新增「每条入站消息先编号」；这里只桩掉，决策测试不关心补图。
-    conversationImageCarry: { note: () => 0, sources: () => [] },
+    // 2026-12-09 群聊锚点第一版:入口切片会调到 seqOf/currentSeq(截止序号),同样只桩。
+    conversationImageCarry: { note: () => 0, sources: () => [], seqOf: () => 1, currentSeq: () => 1 },
+    // 群聊锚点选择器(第一版):决策测试只关心"决策贯穿到最终字节",选图一律空。
+    anchorScopeFor: (scene, targetId) => `bot::${scene}::${targetId}`,
+    groupAnchor: {
+      note: () => null,
+      markAnswered: () => {},
+      clear: () => {},
+      snapshots: () => [],
+      select: () => ({ anchorId: null, speakerId: '', evidence: 'standalone', selectedText: [], selectedMedia: [], disposition: 'answer' }),
+    },
+    // 1.215.1 观测层:入口切片会调 emitAnchorMetrics;决策测试不关心指标,与 recordMetrics 一样只桩掉。
+    emitAnchorMetrics: () => {},
+    fetchLabeledImageBlocks: async () => ({ blocks: [], labels: [], sources: [], truncated: 0, dropped: [] }),
+    ANCHOR_UNAVAILABLE_FACT: 'ANCHOR-UNAVAILABLE-FP',
+    ANCHOR_CLARIFY_FACT: 'ANCHOR-CLARIFY-FP',
+    // 2026-12-09 返工:入口切片在记群快照时要判"这条是不是命令/搜索命令"(自发焦点要跳过),
+    // 追加出站图时要重算来源标签 —— 这两样只桩掉,决策测试不关心选图。
+    routeSearchCommand: () => ({ kind: 'none' }),
+    ANCHOR_SOURCE_LABEL: { own: '本条消息自带', quote: '对方引用的那条消息', same: '同一个人刚发的那条' },
+    renderImageLabel: (index, total, source) => `（图 ${index}/${total} · 来源：${source}）`,
+    wrapInject: (kind, body) => `[[bridge-inject ${kind}]]\n${String(body ?? '').trim()}\n[[/bridge-inject]]`,
     // 2026-11-24：搜本/搜图统一入口与工具运行时（入口切片会调到；这些测试只看决策传递）。
     tryHandleSearchCommand: async () => false,
     makeOutboundBudget: () => ({ seq: 0 }),
@@ -287,6 +322,13 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
       config: { answeredWindowMs: 1_000 },
     },
     groupContext: {
+      begin: () => ({ cancelled: false, finish: () => {} }),
+      noteAttempt: () => {},
+      closing: () => false,
+      cursor: () => null,
+      delivered: () => {},
+      invite: () => {},
+      route: () => 'ambient',
       isWindowOpen: () => true,
       shouldSelfReply: () => true,
       stats: () => ({ buffered: 3, pending: 3, lastReplyAt: null }),

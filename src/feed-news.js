@@ -13,6 +13,8 @@
  *    这条投影只做"把公开字段变成页面能画的形状"。
  * ⚠️ 快照每 5 秒拉一次,所以 `summary` 只给**截断后的一句话**(默认 180 字),不是 2400 字原文 ——
  *    20 条 × 2400 字会让每次轮询多背 50KB。
+ * ⚠️ 2026-12-22 主人拍板取消价格变动情报:OpenRouter 的 `updated` 行(历史价格/描述更新)
+ *    不再展示;新模型 `new` 条目和其它来源的更新仍照旧。写入端从同日起也不再投递这类更新。
  */
 
 import { DatabaseSync } from 'node:sqlite';
@@ -25,6 +27,11 @@ export const FEED_NEWS_LIMIT = 20;
 export const FEED_NEWS_SNIPPET = 180;
 /** 只读打开 + 只查这一张表。 */
 const COLUMNS = 'id, sourceId, sourceName, type, title, url, summary, publishedAt, detectedAt';
+/** 价格/描述变动不再展示（OpenRouter 的 updated 行）；新模型和其它来源的更新保留。 */
+const HIDE_PRICE_UPDATE_SQL = "NOT (sourceId = 'openrouter' AND type = 'updated')";
+function isPriceUpdateRow(row) {
+  return row?.sourceId === 'openrouter' && row.type === 'updated';
+}
 
 /** 压平空白并截断成一句话(纯函数;不做 HTML、不加省略号以外的装饰)。 */
 export function feedNewsSnippet(summary, limit = FEED_NEWS_SNIPPET) {
@@ -54,6 +61,7 @@ export function mapFeedNewsRows(rows, { limit = FEED_NEWS_LIMIT } = {}) {
     const url = typeof row.url === 'string' ? row.url : '';
     const detectedAt = Number(row.detectedAt);
     if (!id || !source || !title || !Number.isSafeInteger(detectedAt)) continue;
+    if (isPriceUpdateRow(row)) continue;
     // 公开链接 only(与 feed 存储同一口径;这里再挡一次,防旧库/坏数据)。
     let parsed;
     try { parsed = new URL(url); } catch { continue; }
@@ -120,6 +128,7 @@ export function createFeedNews({ dbPath = null, limit = FEED_NEWS_LIMIT, log = (
       if (!handle) return null;
       try {
         const rows = handle.prepare(`SELECT ${COLUMNS} FROM feed_inbox
+          WHERE ${HIDE_PRICE_UPDATE_SQL}
           ORDER BY detectedAt DESC, id DESC LIMIT ?`).all(cap);
         return { items: mapFeedNewsRows(rows, { limit: cap }), updatedAt: now() };
       } catch {

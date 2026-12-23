@@ -30,6 +30,9 @@ export const CONFIG_KNOWN_ENV = Object.freeze([
   // 但必须列在这里 —— 否则每次启动都报一句 PARAM_UNKNOWN_ENV 的幽灵告警（2026-10-30 实测：
   // 两只 bot 的 .env 一个未知键都没有，告警却每轮都在，根因就是漏登记这一条）。
   'QQBOT_NO_PAUSE',
+  // 2026-12-22 已退休：OpenRouter 价格变动情报取消，阈值不再读取。旧 .env 可能仍带它，
+  // 留在已知名单里避免每次启动报 PARAM_UNKNOWN_ENV；可从 .env 删除。
+  'QQBOT_FEED_QQ_PRICE_PCT',
 ]);
 
 /**
@@ -179,7 +182,8 @@ export function createConfigParamDefinitions(parsers) {
   boolean('QQBOT_ANNOUNCE', false);
   // 盯梢 → 网站「异界新闻」/ QQ 私聊推送（2026-11-10）：
   // 库路径为空 = 两处都不启用（默认行为不变）；QQ 推送还要显式开 QQBOT_FEED_QQ。
-  // ⚠️ 这 8 项都是 runtime / 非敏感 —— `content/local/instance.json` 可按实例覆盖
+  // 2026-12-22：价格变动情报取消，QQ 推送只推 new 新条目；原 PRICE_PCT 参数已退休。
+  // ⚠️ 这 7 项都是 runtime / 非敏感 —— `content/local/instance.json` 可按实例覆盖
   //    （生产不需要改 .env，部署通道也只写 C 区 content/**）。
   boolean('QQBOT_FEED_NEWS', true);
   text('QQBOT_FEED_DB', '');
@@ -187,7 +191,6 @@ export function createConfigParamDefinitions(parsers) {
   boolean('QQBOT_FEED_QQ', false);
   text('QQBOT_FEED_QQ_C2C', '');
   positive('QQBOT_FEED_QQ_INTERVAL_MS', 60_000, { min: 5_000, max: 3_600_000 });
-  positive('QQBOT_FEED_QQ_PRICE_PCT', 50, { max: 10_000 });
   positive('QQBOT_FEED_QQ_MAX_PER_TICK', 3, { max: 20 });
   boolean('QQBOT_STATS', true);
   boolean('QQBOT_STAT_DELTA_LINE', true);
@@ -216,6 +219,9 @@ export function createConfigParamDefinitions(parsers) {
   nonnegative('QQBOT_SPOKEN_MIN_DELAY_MS', 400);
   nonnegative('QQBOT_SPOKEN_MAX_DELAY_MS', 4000);
   ratio('QQBOT_SPOKEN_EMOJI_CHANCE', 0.12);
+  // 「按回复内容选表情」(2026-12-11):迁移入口的真库装饰总开关。默认开;
+  // 显式关掉 = 迁移入口**只发纯文字**,不回退旧 40 池随机抽。
+  boolean('QQBOT_SPOKEN_EMOJI_LIBRARY', true);
   boolean('QQBOT_MEMORY', true);
   positive('QQBOT_MEMORY_BUDGET', 1400);
   positive('QQBOT_MEMORY_RECENT', 10);

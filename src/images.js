@@ -11,6 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { maybeUpscaleJpegBytes } from './image-scale.js';
+import { ANCHOR_SOURCE_LABEL, renderImageLabel } from './group-anchor.js';
 
 /** Bounds copied from what the SDK accepts and what the provider tolerates. */
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
@@ -48,6 +49,9 @@ export async function fetchImageBlock(image, options = {}) {
     throw new Error(`下载后 ${Math.round(bytes.length / 1024)}KB 超过上限 ${Math.round(maxBytes / 1024)}KB`);
   }
   if (bytes.length === 0) throw new Error('下载到 0 字节');
+  if (image.mimeType === 'image/png' && bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+    throw new Error('下载内容缺少 PNG 文件签名');
+  }
 
   // ⚠️ 2026-10-16(1.150.82,阶段3 识图收口):可疑小图(<2KB 的 JPEG)放大后再进模型 ——
   //    64×64 缩略图的视觉 token 太少,被记忆上下文带偏(现场:"红图追问颜色答白",
@@ -85,6 +89,50 @@ export async function fetchImageBlocks(images, options = {}) {
     }
   }
   return blocks;
+}
+
+/**
+ * **选择 → 下载 → 对齐**(群聊锚点第一版,2026-12-09)。
+ *
+ * 与 `fetchImageBlocks` 的区别(旧函数行为逐字不变,继续给私聊/兼容路径用):
+ *
+ * 1. `maxImages` 对**最终集合全局生效**(引用图/同串图与自带图一起排,不再有"绕过上限"的尾巴);
+ * 2. 每张图带着**来源绑定**进下载 —— 某张失败时**连它的标签一起丢**,
+ *    剩下的图**按实际位置重新编号**,标签永远贴着它自己的那张图(不许串位);
+ * 3. 截断与失败都如实返回,调用方据此在请求里说明「共几张、只带前几张」/「不可用」。
+ *
+ * @param {Array<{image: object, sourceKind: 'own'|'quote'|'same'}>} items 已选中的图(按证据顺序)
+ * @param {object} [options] 同 `fetchImageBlocks`(`maxImages` / `onSkip` / `maxBytes` / `timeoutMs`)
+ * @returns {Promise<{blocks: object[], labels: string[], sources: string[], truncated: number, dropped: object[]}>}
+ */
+export async function fetchLabeledImageBlocks(items, options = {}) {
+  const maxImages = options.maxImages ?? DEFAULT_MAX_IMAGES;
+  const list = (Array.isArray(items) ? items : []).filter((item) => item?.image);
+  const selected = list.slice(0, Math.max(0, maxImages));
+  const truncated = list.length - selected.length;
+  if (truncated > 0) {
+    options.onSkip?.(
+      { filename: `${truncated} 张` },
+      new Error(`本轮最多带 ${maxImages} 张图片，其余 ${truncated} 张已忽略`),
+    );
+  }
+
+  const blocks = [];
+  const sources = [];
+  const dropped = [];
+  for (const item of selected) {
+    try {
+      blocks.push(await fetchImageBlock(item.image, options));
+      sources.push(String(item.sourceKind ?? 'own'));
+    } catch (err) {
+      // 失败连标签一起丢:标签在下面按**存活集合**重新编,不可能串到别的图上。
+      dropped.push({ sourceKind: String(item.sourceKind ?? 'own'), error: err });
+      options.onSkip?.(item.image, err);
+    }
+  }
+  const labels = sources.map((source, index) =>
+    renderImageLabel(index + 1, sources.length, ANCHOR_SOURCE_LABEL[source] ?? ANCHOR_SOURCE_LABEL.own));
+  return { blocks, sources, labels, truncated, dropped };
 }
 
 /**

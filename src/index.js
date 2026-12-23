@@ -34,8 +34,11 @@ import { loadMemeLexicon, matchLexicon, lexiconNote } from './meme-lexicon.js';
 import { storyPackFor, storyPackStatus } from './story-content.js';
 import { hasLeakedControlMarkup, stripLeakedControlMarkup } from './control-markup.js';
 import { QqApi, QqGateway, TokenManager, parseForeignBotIds, sanitizeOutgoingText } from './qq.js';
-import { fetchImageBlocks, localImageBlock } from './images.js';
-import { GroupContext, SILENT_TOKEN, isSilentReply, looksAddressedToBot, matchesKeywords } from './group-context.js';
+import { fetchImageBlocks, fetchLabeledImageBlocks, localImageBlock } from './images.js';
+import { ANCHOR_CLARIFY_FACT, ANCHOR_SOURCE_LABEL, ANCHOR_UNAVAILABLE_FACT, createGroupAnchor, renderImageLabel } from './group-anchor.js';
+// 群聊锚点观测层(1.215.1):只造原因码与计数,零行为变化。
+import { buildAnchorMetricPoints } from './group-metrics.js';
+import { GroupContext, SILENT_TOKEN, isSilentReply, matchesKeywords } from './group-context.js';
 import { arrivalFreshnessMs, buildArrivalReportPrompt, buildHealPrompt, buildSelfCarePrompt, buildTravelReportPrompt, decideArrivalReport, decideSelfCare, isStoryActivity, LIFE_ACTIVITIES, orderSelfCareGroups, pickReportScene, whereaboutsTtlMs } from './selfcare.js';
 import { WORLD_HER_KEY, herWhereabouts, placeById, settleTravel, whereaboutsFromAction, whereaboutsFromDecision } from './world.js';
 import { bodyCheckReply, catchDisease, detectBodyCheck, isIll, seekAqua } from './condition.js';
@@ -82,6 +85,13 @@ import {
 } from './story.js';
 import { breakBeforeKaomoji, DEMO_STYLE_NUDGES, DIRECT_RESPONSE_NOTES, pickNudges, REALITY_GROUNDING_NOTES, rememberNudges, SPOKEN_STANDING_NOTES, withFacts, withStyleNudge } from './style.js';
 import { getMoodTheme, buildMoodNote, decideMood, maybeSpokenEmoji, splitSpokenLines } from './mood.js';
+import { createEmojiLibraryStore, EMOJI_LIBRARY_FILE } from './emoji-library-store.js';
+import {
+  chooseLibraryEmoji,
+  emojiLineFor,
+  recentLibraryEmoji,
+  rememberLibraryEmoji,
+} from './spoken-emoji.js';
 import {
   buildChronicle,
   pickSpecialEntries,
@@ -379,9 +389,14 @@ export function withSceneTag(message, enabled, groupContext) {
 
   // A group @ arrives with no knowledge of what the group was just talking
   // about; the buffered messages supply it.
+  // ⚠️ **群聊锚点第一版(2026-12-09)**:这块群背景是**当轮临时注入** —— 必须包进已登记的
+  //    `'scene'` 标记(`wrapInject`),否则它会**裸着留在历史里**,下一轮又被重发一遍
+  //    (探针 `history-clean` 钉的就是这条)。包了标记之后:
+  //    归档/记忆/历史投影(`projectChatInput` / `cleanMemoryText` / `stripInjectMarks`)会自动剥掉它,
+  //    而复盘仍能从标记块里读回群上下文(见 `src/transcript.js` 的 `splitPrompt`)。
   if (groupContext && message.scene === 'group') {
     const context = groupContext.render(message.targetId);
-    if (context) parts.push(context);
+    if (context) parts.push(wrapInject('scene', context));
   }
   return parts.filter(Boolean).join('\n');
 }
@@ -567,6 +582,25 @@ export async function main() {
   //  下一轮生效、不重启;坏文件只 warn 一行、继续用当前配置(见 llm-settings.js 的 reload())。
   //  ⚠️ 盯的是**目录**,原子 rename 在 Windows 上会把盯文件本身的 watcher 断掉。
   llmSettings.watch();
+
+  // **Emoji 真库**(2026-12-11 接线):按实例一份覆盖文件(与状态库同目录),启动时 load 一次。
+  // ⚠️ 没加载成功(坏文件/官方数据缺失)⇒ 生效快照为 `null` ⇒ **本轮不插任何装饰表情**,
+  //    绝不回退旧 40 池随机抽(那是"配了没生效"那一族的形状,这里用"安静地不发"代替)。
+  const emojiLibraryStore = createEmojiLibraryStore({
+    file: path.join(modelDataDir, EMOJI_LIBRARY_FILE),
+    rootDir: ROOT_DIR,
+    log,
+    // 这一份就是运行中 bot 的那一份 —— `info()` 必须如实说"已接线"。
+    // ⚠️ 不等于热加载:只在启动时 `load()` 一次,改库后需重启才生效(本版无 watcher / 无自动 reload)。
+    runtimeWired: true,
+  });
+  const emojiLibraryLoad = emojiLibraryStore.load();
+  if (emojiLibraryLoad.ok) {
+    const info = emojiLibraryStore.info();
+    log.info(`[emoji库] 已加载：source=${info.source} 条目=${info.counts.total} 启用=${info.counts.enabled}`);
+  } else {
+    log.warn(`[emoji库] 未生效：${emojiLibraryLoad.error} —— 装饰表情整轮关闭（不回退旧随机池）`);
+  }
 
   // Refuse to run alongside another live bridge (see src/lock.js). The path is
   // configurable so a second bot (副实例) can run from this same checkout.
@@ -1219,7 +1253,8 @@ export async function main() {
   async function handleForget(message) {
     const isGroup = message.scene === 'group';
     const scope = isGroup ? `group:${message.targetId}` : `c2c:${config.qq.appId}`;
-    const subject = isGroup ? message.senderId : 'self';
+    const subject = message.senderId;
+    if (!subject || subject === 'self') return true;
     const parsed = parseForget(message.content);
     const mine = stateStore.facts({ scope, subject, limit: 50 });
     // 固化记忆(note)是**按会话**存的,不是按人 —— 所以只能在私聊里让人删:
@@ -1365,7 +1400,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     if (!config.policy.growth.enabled) return [];
     const isGroup = message.scene === 'group';
     const scope = isGroup ? `group:${message.targetId}` : `c2c:${config.qq.appId}`;
-    if (!scope || !message.senderId) return [];
+    if (!scope || !message.senderId || message.senderId === 'self') return [];
     const declared = isGroup && Array.isArray(message.mentions) && message.mentions.length > 0;
     if (isGroup && !declared) return []; // 群里只收声明式的
     const text = String(message.content ?? '').trim();
@@ -1381,7 +1416,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     const teaches = isGroup || message.scene === 'c2c' ? resolveNameTeach(message, roster) : [];
     const tells = teaches.filter((row) => row.subject !== '');
     const nameSubject = tells.length === 1 ? tells[0].subject : null;
-    const subject = nameSubject ?? message.senderId;
+    const subject = isGroup ? nameSubject ?? message.senderId : message.senderId;
     // ⚠️ **诊断不许说谎**(两次修的教训):@了人、这句像在教名字,但**没认出命名句**时要说出来 ——
     //    只报长度与原因,不回显正文。
     if (mentioned && tells.length === 0 && NAMING_HINT.test(text)) {
@@ -1403,7 +1438,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     const saved = [];
     for (const fact of facts) {
       // 名字事实跟着"这条名字讲的是谁"(每条各自带 `nameSubject`);其余事实仍是说话人自己的
-      const factSubject = fact.kind === 'name' ? fact.nameSubject : (isGroup ? message.senderId : 'self');
+      const factSubject = isGroup && fact.kind === 'name' ? fact.nameSubject : message.senderId;
       if (!factSubject) continue;
       try {
         const result = stateStore.touchFact({
@@ -1435,7 +1470,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       const signals = extractHealthSignals(text);
       // ⚠️ 复核 P1-2:先把**本条消息之前**就存在的短期症状拍下来。generic 收尾只能动这些,
       //    绝不能把同一句里刚报的「我没事，就是有点头晕」当成"旧症状"顺手清掉。
-      const preExistingActive = stateStore.facts({ scope, subject: 'self' })
+      const preExistingActive = stateStore.facts({ scope, subject })
         .filter((fact) => fact.kind === 'health' && fact.state !== 'resolved' && fact.state !== 'refuted')
         .filter((fact) => fact.detail === 'short');
       let activeInThisMessage = false;
@@ -1455,7 +1490,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         try {
           const result = stateStore.touchFact({
             scope,
-            subject: 'self',
+            subject,
             kind: 'health',
             value: event.value,
             detail: event.detail,
@@ -1467,7 +1502,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
           if (event.polarity === 'active') {
             // 复核 P1-1:新的自述比旧的「我没事」更新 —— 旧提示必须撤销,
             // 否则"当前说法优先"会反过来用旧否认压新症状。
-            stateStore.forgetMeta(healthDenialKey(scope, 'self'));
+            stateStore.forgetMeta(healthDenialKey(scope, subject));
           }
           if (result?.resolved) {
             log.info(`健康自述：${event.value} 已标记为${event.polarity === 'resolved' ? '恢复' : '否认'}（旧行保留可审计）`);
@@ -1483,13 +1518,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       if (signals.generic && !activeInThisMessage) {
         const now = Date.now();
         try {
-          stateStore.setMeta(healthDenialKey(scope, 'self'), String(now));
+          stateStore.setMeta(healthDenialKey(scope, subject), String(now));
           log.info(`健康自述：他明确说自己${signals.generic === 'recovery' ? '已经好了' : '现在没事'}（旧病记录不再当作现状）`);
           // 只有**唯一一条**短期症状、且这句泛化恢复真的在说身体时才替它收尾;
           // 多条 = 不知道他说哪一条;「已经好了/我好了」可能是别的事 → 只写提示,不动症状。
           if (signals.genericBody && preExistingActive.length === 1) {
             stateStore.touchFact({
-              scope, subject: 'self', kind: 'health', value: preExistingActive[0].value, detail: preExistingActive[0].detail,
+              scope, subject, kind: 'health', value: preExistingActive[0].value, detail: preExistingActive[0].detail,
               source: 'told', state: 'resolved', eventAt: now,
             });
             log.info(`健康自述：唯一的短期症状「${preExistingActive[0].value}」随之标记为恢复`);
@@ -1521,7 +1556,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     if (!relation) return text;
     const isGroup = message?.scene === 'group';
     const scope = isGroup ? `group:${message?.targetId}` : `c2c:${config.qq.appId}`;
-    const subject = isGroup ? message?.senderId : 'self';
+    const subject = message?.senderId;
+    if (!subject || subject === 'self') return cleaned;
     try {
       stateStore.touchFact({ scope, subject, kind: 'relation', value: relation, detail: 'accepted', source: 'told' });
       log.info(`关系主张被认下：${relation}（${isGroup ? '群' : '私聊'}）`);
@@ -1544,19 +1580,16 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       const scope = message.scene === 'group' ? `group:${message.targetId}` : `c2c:${config.qq.appId}`;
       // ⚠️ `currentSubject`(2026-10-09):同一段会话里可能有**别人**的事实(见 `learnFactsFrom`)。
       //    传进去之后,渲染会把它单独标成"这是别人的" —— 不加的话"江时光"会被当成说话人的代号。
-      const currentSubject = message.scene === 'group' ? message.senderId : 'self';
-      // ⚠️ **私聊里两把键都要看**(2026-10-09):私聊的事实历史上都挂 `subject='self'`(库里现存 3 条),
-      //    而"有人教的名字"如果按 openid 记,就会**永远端不出来**。
-      //    两侧都收(不搬动旧数据),`currentSubject='self'` 保证旧的那些仍算"他自己的",不会被误标成"别人的"。
+      // C2C scope identifies the app. Legacy 'self' rows have no verifiable owner.
+      const currentSubject = message.senderId;
+      if (!currentSubject || currentSubject === 'self') return null;
       // P1-C(2026-10-19):默认只看**仍成立**的事实 —— 被他改口掉的旧说法不进提示词
       // (旧行还在库里、只标了 invalid_at;`QQBOT_MEMORY_LATEST_ONLY=0` 可回 P1-B 行为)。
       // C 刀 A(2026-11-11):短期健康过了有效期就不再冒充"现在";恢复/否认过的行直接退出。
       const now = Date.now();
-      const all = stateStore.facts({ scope, limit: 30, latestOnly: memoryCfg.latestOnly })
+      const facts = stateStore.facts({ scope, subject: message.scene === 'group' ? null : currentSubject,
+        limit: 30, latestOnly: memoryCfg.latestOnly })
         .filter((fact) => factVisible(fact, { now, healthWindowMs: memoryCfg.health.windowMs }));
-      const facts = message.scene === 'group'
-        ? all
-        : all.filter((fact) => fact.subject === 'self' || fact.subject === message.senderId);
       const nameOf = (subjectId) => {
         if (!subjectId || subjectId === 'self') return null;
         try {
@@ -2705,6 +2738,78 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     ]);
   }
 
+  /**
+   * 群聊锚点观测层(1.215.1):把这一轮的锚点判定事实写成**一批**指标点(一轮 = 一次 `recordMetrics`)。
+   *
+   * ⚠️ 整段 try/catch:算指标 / 写指标失败只 `log.warn`,**绝不打断这一轮回答**
+   *    (与 `recordMetrics` 那条 best-effort 纪律同源)。
+   * ⚠️ 只含**原因码与计数**:不写正文、昵称、openid、消息 id、URL、图片内容。
+   * ⚠️ 零行为变化:只读 `anchor` 与现有变量,不新增历史、不新增统计、不改请求内容。
+   */
+  function emitAnchorMetrics({
+    scope, entry, anchor, trigger = null, imageBlocks = [], fetched = null,
+    knownOutboundIds = null, anchorScope = null,
+  }) {
+    try {
+      if (!anchor) return;
+      const snapshots = anchorScope ? groupAnchor.snapshots(anchorScope) : [];
+      const hasTrigger = trigger !== null && trigger !== undefined;
+      const triggerSeq = hasTrigger ? conversationImageCarry.seqOf(trigger) : undefined;
+      const speakerId = anchor.speakerId === undefined || anchor.speakerId === null ? '' : String(anchor.speakerId);
+
+      // 3 分钟续接窗的标定样本:同一人此前最近一条带图消息距现在多久(没有就 null)。
+      let priorImageDeltaMs = null;
+      if (hasTrigger && Number.isFinite(triggerSeq) && speakerId !== '') {
+        let newest = null;
+        for (const snap of snapshots) {
+          if (snap.senderId !== speakerId) continue;
+          if (snap.seq === null || snap.seq >= triggerSeq) continue;
+          if (!Array.isArray(snap.attachmentRefs) || snap.attachmentRefs.length === 0) continue;
+          if (!Number.isFinite(snap.receivedAt)) continue;
+          if (newest === null || snap.seq > newest.seq) newest = snap;
+        }
+        const triggerAt = snapshots.find(s => s.seq === triggerSeq)?.receivedAt;
+        if (newest && Number.isFinite(triggerAt)) priorImageDeltaMs = triggerAt - newest.receivedAt;
+      }
+
+      const quotedId = trigger?.replyToMessageId === undefined || trigger?.replyToMessageId === null
+        ? '' : String(trigger.replyToMessageId);
+      const quote = quotedId === '' ? null : {
+        present: true,
+        inSnapshot: snapshots.some((snap) => snap.id === quotedId),
+        knownOutbound: knownOutboundIds instanceof Set ? knownOutboundIds.has(quotedId) : false,
+        missing: !snapshots.some((snap) => snap.id === quotedId)
+          && !(knownOutboundIds instanceof Set && knownOutboundIds.has(quotedId)),
+      };
+
+      // 每张**最终**图的来源:锚点选中的按下载结果算,追加的出站引用图一律记 `quote`。
+      const sourceKinds = [...(fetched?.sources ?? [])];
+      const appended = Math.max(0, imageBlocks.length - sourceKinds.length);
+      for (let i = 0; i < appended; i += 1) sourceKinds.push('quote');
+
+      const points = buildAnchorMetricPoints({
+        entry,
+        evidence: anchor.evidence,
+        disposition: anchor.disposition,
+        candidateCount: anchor.selectedMedia?.length ?? 0,
+        attachedCount: imageBlocks.length,
+        sourceKinds,
+        triggerAttachmentCount: Array.isArray(trigger?.images) ? trigger.images.length : 0,
+        triggerSeqMissing: hasTrigger && !Number.isFinite(triggerSeq),
+        selectedOldestAgeMs: anchor.selectedAgeMs ?? null,
+        selectedOldestSeqGap: anchor.selectedSeqGap ?? null,
+        sameExchangeGroups: anchor.sameExchangeGroups ?? 0,
+        priorImageDeltaMs,
+        quote,
+        droppedFetchFailed: fetched?.dropped?.length ?? 0,
+        truncated: fetched?.truncated ?? 0,
+      });
+      recordMetrics(points.map((point) => ({ ...point, scope })));
+    } catch (err) {
+      log.warn(`锚点指标没记上（不影响对话）: ${describeError(err)}`);
+    }
+  }
+
   // 启动横幅:own 是唯一引擎(6B 之后没有"DSH 运行时"这一行可报了)。
   if (serverInfo) {
     log.info(`[引擎] own 引擎已就绪：${serverInfo.name ?? 'own'} ${serverInfo.version ?? ''}`.trim());
@@ -2794,6 +2899,15 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     windowMs: config.policy.group.windowMs,
   });
   const groupTimers = new Map();
+  function leaveFloor(id, speaker = null, options = undefined) {
+    groupContext.leave(id, speaker, options);
+    if (speaker !== null) groupAnchor.retire(anchorScopeFor('group', id), speaker);
+    const pending = groupTimers.get(id);
+    if (pending) {
+      clearTimeout(pending.timer);
+      groupTimers.delete(id);
+    }
+  }
   // 「连发合并」的等待队列(2026-09-30,私聊专用)。
   // 规则在 `src\burst.js`(纯函数),**计时状态机在 `src\burst-queue.js`**(可测)——
   // 这里只把它接到真正的"跑一轮"上。`onReady` 要等 `runBurstTurn` 定义好才能引用,
@@ -2828,6 +2942,16 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * ⚠️ 日志要写清**取了几张、来自几条消息** —— 否则"时有时无"永远查不出是路径问题还是模型问题。
    */
   const conversationImageCarry = createConversationImageCarry();
+  /**
+   * **群聊锚点选择器**(第一版,2026-12-09)—— 四条入口(@ 答话 / 文字点名 / 二人称追问 /
+   * 无人点名自发)**共用这一份**补图判据,不各写一套。规则与判据在 `src\group-anchor.js`
+   * (纯逻辑);这里只负责记快照、锁截止序号、消费结果。
+   *
+   * ⚠️ 序号**复用现成机制**(`conversationImageCarry.note` 的返回),不新增第三套独立历史。
+   */
+  const groupAnchor = createGroupAnchor();
+  /** 快照 scope:至少隔离 **bot 实例 + 会话**。 */
+  const anchorScopeFor = (scene, targetId) => `${gateway.botName || 'bot'}::${scene}::${targetId}`;
   // T2:动作观察账(进程内快照,TTL/封顶见模块)——聊天轮经事实通道读取,别的群看不见。
   const actionLog = createActionLog();
   /** 同群最近/进行中的搬图任务 → 一行事实(没有=null,不硬塞)。 */
@@ -3996,6 +4120,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     log.info('正在关闭 bridge…');
     for (const entry of groupTimers.values()) clearTimeout(entry.timer ?? entry);
     groupTimers.clear();
+    groupContext.stopTimers();
     // 攒着还没发出去的连发消息:不 flush(在关闭路径上再多做一次模型调用,
     // 只会把一次干净退出变成一个可能卡住的退出)。只如实报数,别让它静默消失。
     burstQueue.stop();
@@ -6715,15 +6840,28 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *
    * @param {string} text
    * @param {object|null} moodDecision 情绪决策(`maxChars` 在这里面;可空)
-   * @param {{label?: string, preserveFormatting?: boolean, decision?: object|null}} [options]
+   * @param {{label?: string, preserveFormatting?: boolean, decision?: object|null,
+   *          emojiPolicy?: 'legacy'|'library', emojiSessionKey?: string,
+   *          onEmojiPlanned?: ((info: {lineIndex: number, glyph: string, id: string, affect: string}) => void)|null}} [options]
    *   `label` = 日志前缀;`decision` = **本轮不可变决策(F2)** —— 有它时保真开关只读
    *   `decision.outputPolicy.preserveFormatting`,不再接受调用方各自重判;
    *   `preserveFormatting` 只留给旧直调/旧切片(与 `decision` 二选一)。
    *   保真的含义:整条原样交付,不做口语分句与标点清理 —— 代码缩进、JSON 冒号、
    *   命令分号必须留着(长文由 `sendChunked` 按平台上限切块,那是传输,不改语法)。
+   *   `emojiPolicy` = **显式**区分两条路(2026-12-11):`'legacy'`(默认)= 旧 40 池随机单发,
+   *   未迁移入口一字不变;`'library'` = 真库候选 + 语气匹配 + 贴最后一条末尾,**只有迁移入口传**。
+   *   `emojiSessionKey` = `'library'` 路的"最近用过"环键(bot × 会话);
+   *   `onEmojiPlanned` = 真的贴上了一枚时回调(**不记账** —— 记账要等那一条真的发出去)。
    * @returns {string[]} 每一段单独发一条消息
    */
-  function planSpokenLines(text, moodDecision, { label = '发言', preserveFormatting = false, decision = null } = {}) {
+  function planSpokenLines(text, moodDecision, {
+    label = '发言',
+    preserveFormatting = false,
+    decision = null,
+    emojiPolicy = 'legacy',
+    emojiSessionKey = '',
+    onEmojiPlanned = null,
+  } = {}) {
     if (!config.policy.spoken.enabled) return [text];
     // **F2**:入口决策在时,它是保真开关的唯一来源(不再各处 outputPolicyFor(turnModeFor(...)))。
     const preserve = decision && decision.outputPolicy
@@ -6759,6 +6897,38 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         `${label}：只有一句、切不动（${text.length} 字 > 每段上限 ${maxChars}）` +
         '—— 整句照发，不砍尾巴',
       );
+    }
+    // **emoji**(2026-12-11 起两条路,靠**显式参数**区分,不许按入口猜):
+    if (emojiPolicy === 'library') {
+      // 迁移入口(本轮只有「QQ 群 @ 答话」一条):真库候选 + 语气匹配 + 贴最后一条末尾。
+      // 闸门全过才发;任何一条不满足就**安静地不发** —— 绝不回退旧 40 池随机抽。
+      const gatesOk = config.policy.spoken.emojiLibrary !== false
+        && decision?.outputPolicy?.allowEmoji === true
+        && decision?.mode === 'chat'
+        && decision?.noteGates?.includeMoodLength === true;
+      if (!gatesOk) return lines;
+      const picked = chooseLibraryEmoji({
+        text: whole,
+        snapshot: emojiLibraryStore.effective(),
+        chance: style?.emoji?.enabled === false
+          ? 0
+          : Math.min(config.policy.spoken.emojiChance, style?.emoji?.chanceMax ?? 1),
+        recent: recentLibraryEmoji(emojiSessionKey),
+      });
+      if (picked === null) return lines;
+      const decorated = emojiLineFor(lines, picked.glyph, {
+        maxChars,
+        platformMaxChars: config.policy.maxChars,
+      });
+      if (decorated === null) {
+        log.info(`${label}：语气=${picked.affect} 选到 ${picked.glyph}，但最后一条贴不下（代码/链接/引用/超上限）—— 放弃这一枚`);
+        return lines;
+      }
+      lines[lines.length - 1] = decorated;
+      // **不记账**:那一条真的发出去之后,由调用方的送达回调记(发送失败/被跳过都不记)。
+      onEmojiPlanned?.({ lineIndex: lines.length - 1, glyph: picked.glyph, id: picked.id, affect: picked.affect });
+      log.info(`${label}：按语气（${picked.affect}）贴一枚 ${picked.glyph} 到第 ${lines.length}/${lines.length} 条末尾`);
+      return lines;
     }
     // **emoji 单发**(1.171.2 / D290):概率 = **min(实例 QQBOT_SPOKEN_EMOJI_CHANCE, 风格包上限)**;
     // 风格包 emoji.enabled=false = 0(一律不插)。命中就在段间插一条(不在第一条之前)。
@@ -6821,7 +6991,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     let failed = 0;
     let warnedOverflow = false;
     for (const [index, line] of (lines ?? []).entries()) {
-      if (passiveFallback?.stopped) break;
+      if (passiveFallback?.stopped || message.__floorCancelled?.()) break;
       if (index > 0) await spokenLineGap(line);
       // 被动名额用完 → 剩下的段转主动(咏唱技能 D86"六句全发"同款);首溢出记一次 warn
       const active = passive && passiveSeq >= MAX_PASSIVE_SEQ;
@@ -6833,12 +7003,19 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         const used = await sendChunked(message, line, {
           typing: typing && index === 0, startSeq: passiveSeq, active, passiveFallback,
         });
-        if (passiveFallback && !used) continue;
+        if ((passiveFallback || message.scene === 'group') && !used) continue;
         if (passive && !active) {
           // 整段被剥空时 `sendChunked` 返回 undefined —— 什么都没发,**不占** seq 槽位
           if (used !== undefined) passiveSeq += used;
         }
         sent += 1;
+        // **第一条真的送达就通知调用方**(D356 复验 P1-B):可靠实发账不能等全部分条发完 ——
+        // 分条间可能收到追问，不能等整轮结束才建立续接关系。
+        if (sent === 1) message?.__onFirstDelivered?.();
+        // **这一条真的送达**(2026-12-11):迁移入口靠它给"含 emoji 那一条"记账 ——
+        // 发送失败 / 被跳过 / 被限流都走不到这里,所以"没发出去"永远不会被记成"用过"。
+        const deliveredChunks = typeof used === 'number' ? used : Number(used?.sent ?? 0);
+        if (deliveredChunks > 0) message?.__onSpokenLineDelivered?.(index);
       } catch (err) {
         failed += 1;
         log.warn(`发言分条：第 ${index + 1}/${lines?.length ?? '?'} 段发送失败（继续发下一段）: ${describeError(err)}`);
@@ -6942,6 +7119,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     let sent = 0;
     let lastKind = 'active'; // 最后一条实际发出的形态
     for (const [index, chunk] of chunks.entries()) {
+      if (message.__floorCancelled?.()) break;
       if (passiveFallback?.usingPassive && passiveFallback.seq >= MAX_PASSIVE_SEQ) {
         passiveFallback.stopped = true;
         log.warn(`文字点名：被动回复槽位已用完（${MAX_PASSIVE_SEQ} 条），余下不发`);
@@ -6979,6 +7157,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
             ? { content: chunk }
             : { content: chunk, msgId: message.messageId, msgSeq: normalSeq });
         } catch (err) {
+          if (message.__floorCancelled?.()) break;
           if (passiveFallback && sentKind === 'active' && String(err?.code) === '40034105') {
             log.info('文字点名：QQ 拒绝主动回复（40034105），改用原消息被动回复');
             passiveFallback.usingPassive = true;
@@ -6993,6 +7172,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         }
       }
       sent += 1;
+      message.__onChunkDelivered?.(chunk);
       if (passiveFallback) passiveFallback.delivered += 1;
       if (sentKind === 'passive') onPassiveSent?.(normalSeq);
       // F2:平台回了消息 id → 记成"她刚说的那条"。「可信回复关系」用它:
@@ -7001,9 +7181,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         ? (sentBody.id ?? sentBody.message_id ?? null) : null;
       if (outboundId !== null && outboundId !== undefined && String(outboundId) !== '') {
         const outboundKey = conversationKeyFor(message);
+        const recent = lastOutboundMessageIds.get(outboundKey)?.recent ?? [];
         lastOutboundMessageIds.delete(outboundKey);
         lastOutboundMessageIds.set(outboundKey, {
           id: String(outboundId),
+          ...(message.scene === 'group' ? {
+            recent: [...recent, String(outboundId)].slice(-(config.policy.group?.contextSize || LAST_OUTBOUND_MAX)),
+          } : {}),
           speaker: String((sentKind === 'passive' && passiveFallback?.usingPassive
             ? passiveFallback.trigger.senderId : message.senderId) ?? ''),
           triggerMessageId: sentKind === 'passive' && passiveFallback?.usingPassive
@@ -7967,6 +8151,49 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     return false;
   }
 
+  /**
+   * `/重置` 的**唯一**实现(非 @ 与 @ 共用一份,不许各写半套)。
+   * 语义 = 真重置会话(`planReset`) + 清短期旁路(补图账/锚点/群背景/待发合并/待自发计时器)。
+   *
+   * ⚠️ 刻意放在 `handleMessage` **外面**:它是 `async` 的,声明在入口体内会被
+   * 「异步接缝」扫描器当成一个没 await 的 Promise 调用(`async-seams` 判红)。
+   */
+  async function resetConversationNow(message) {
+    const conversationKey = sessionIdFor(message);
+    // ⚠️ 2026-10-15(并行审查 F7):own 引擎在**有在途回合**时拒绝重置(抛错),
+    //    而 DSH 的 `resetConversation` 永不抛 —— 同一条命令两路两副面孔:
+    //    own 路那一刻被外层"处理消息失败"接住,用户**啥都收不到**(连"重置不了"都没有)。
+    //    现在 `planReset` 一次算清(提前问 isBusy + 兜住竞态抛错),措辞在 `src\reset-reply.js`。
+    const reset = planReset(runner, conversationKey);
+    if (!reset.ok) {
+      log.warn(`/重置 没做成（${reset.reason}，状态一个字没改）: ${reset.error?.message ?? '还有在途回合'}`);
+      await sendChunked(message, reset.reply);
+      return;
+    }
+    // 记忆交接要**让路**:`/重置` 的语义就是"清空重来"。
+    // (新会话本来就会触发交接,不挡的话重置等于没重置。)
+    // ⚠️ 顺序纪律:这句必须**在重置成功之后**加 —— 重置失败还抑制交接的话,
+    //    下一次真开口就白白丢一次旧记忆(那是"看起来成功了"的静默副作用)。
+    handoffSuppressed.add(conversationKey);
+    // T1-D(2026-10-29):重置一致地清**短期旁路** —— 补图账、群背景缓冲、待发合并、待自发口令。
+    // 长期记忆不删:/重置 = 清空短期上下文,不是遗忘她;后续检索仍按需给。
+    conversationImageCarry.clear(message.targetId);
+    groupAnchor.clear(anchorScopeFor(message.scene, message.targetId));
+    if (message.scene === 'group') {
+      leaveFloor(message.targetId);
+      lastOutboundMessageIds.delete(conversationKey);
+    }
+    groupContext.clear(message.targetId);
+    const droppedBursts = burstQueue.drop(conversationKey);
+    const pendingSelf = groupTimers.get(message.targetId);
+    if (pendingSelf) {
+      clearTimeout(pendingSelf.timer ?? pendingSelf);
+      groupTimers.delete(message.targetId);
+    }
+    log.info(`手动重置会话 → ${reset.sessionId}（本轮不交接记忆;短期旁路已清,待发合并丢弃 ${droppedBursts} 条）`);
+    await sendChunked(message, '（会话已重置，角色卡已重新加载）');
+  }
+
   async function handleMessage(message) {
     const who = message.scene === 'c2c' ? '单聊' : '群聊';
     const conversationKey = sessionIdFor(message);
@@ -8054,9 +8281,22 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // 「认识的人」= 见过面的 openid。放在准入闸门**之后**:被黑名单挡住的人
     // 不该出现在她的记忆里。见 `growth.js` / D40。
     touchSender(message);
+    // 明确收尾优先于点名；有附件或后续问题时仍走正常答话。
+    if (message.scene === 'group' && !message.images?.length) {
+      const text = String(message.content ?? '').trim();
+      const name = matchesKeywords(text, config.policy.group.keywords);
+      const named = name && text.toLowerCase().startsWith(name.toLowerCase());
+      if ((message.isMention || named) && groupContext.closing(named
+        ? text.slice(name.length).replace(/^[，,、\s]+/u, '') : text)) {
+        leaveFloor(message.targetId, message.senderId);
+        recordMetrics([{ key: 'social.route.close', value: 1 }]);
+        return;
+      }
+    }
     // **F2 单轮不可变决策**:只对"可能真跑模型的那一轮"(私聊 / 群 @)构造 ——
     // 群里的普通消息只进缓冲、不会触发模型(它们不需要决策,也不浪费背景快照)。
     // ⚠️ 构造点在**任何 await 之前**;之后 prompt/mood/compose/plan/send 只读这一份。
+    const groupCursor = message.scene === 'group' && message.isMention ? groupContext.cursor(message.targetId) : null;
     const turnDecision = message.scene === 'c2c' || message.isMention === true
       ? buildTurnDecision(
         message, conversationKey,
@@ -8116,13 +8356,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // 拍板 4A(观察期仪器,2026-10-21):answered→active 的转移按触发消息是 @ 还是普通
       // 消息分开计数 —— 观察期收口时用它回答「宽口径有没有把八竿子打不着的消息当成回应」。
       // 只数转移(answered 且状态真的抬到 active),不是每条消息;纯观测,零行为变化。
-      const answeredTransition = socialState.noteGroupMessage(message.targetId);
-      if (answeredTransition) {
-        recordMetrics([{
-          key: message.isMention ? 'social.answered.byMention' : 'social.answered.byPlain',
-          value: 1,
-          scope: message.targetId,
-        }]);
+      if (message.isMention && socialState.noteGroupMessage(message.targetId)) {
+        recordMetrics([{ key: 'social.answered.byMention', value: 1, scope: message.targetId }]);
       }
     }
     // 带图的消息要进"窗内补图"那本账 —— ⚠️ **放在 @ 分支之外**:
@@ -8130,8 +8365,31 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // ⚠️ 2026-10-16:私聊也记(同一本账) —— 「发图 → 隔几秒追问颜色」现场,追问轮不该盲。
     // ⚠️ 2026-11-24:每条入站消息(含纯文字)**先编号**——补图闸用「图在触发前第几条」判断紧邻;
     //    只给带图消息编号的话，纯文字触发的轮次没有序号，保守闸会退化成旧行为(窗内全带)。
-    conversationImageCarry.note(message.targetId, message);
+    const inboundSeq = conversationImageCarry.note(message.targetId, message);
     rememberConversationImages(message.targetId, message);
+    // 群聊锚点(第一版):**每条入站群消息**都记一份有界快照(纯文字也要记 ——
+    // 同人续接要靠"谁在什么时候说了什么"),序号复用上面那本账,不新增第三套历史。
+    if (message.scene === 'group') {
+      // 快照种类:命令/搜索命令不可接话(自发焦点要跳过),但**仍留快照** —— 引用查找照常查得到。
+      // 搜索命令的判据与 `tryHandleSearchCommand` 共用**同一个路由**(不抄第二份判据)。
+      // ⚠️ 只在**这条真的会按命令执行**时才标 command:组件没开 / 群不在白名单 / 路由歧义时,
+      //    它会原样落回聊天与自发路 —— 标成 command 等于把它从自发焦点里剔掉,
+      //    bot 于是转而去接**上一句**(D356 复验 P2)。
+      const anchorText = String(message.content ?? '').trim();
+      const anchorRoute = routeSearchCommand(anchorText, { maxJm: config.jm?.max ?? 5, maxMeitu: config.meitu?.max ?? 5 });
+      const anchorComponentReady = anchorRoute.component === 'jm'
+        ? jmToolAvailableForGroup(message.targetId)
+        : anchorRoute.component === 'meitu'
+          ? meituToolAvailableForGroup(message.targetId)
+          : false;
+      const anchorKind = anchorText.startsWith('/') || (anchorRoute.kind !== 'none' && anchorComponentReady)
+        ? 'command' : 'human';
+      groupAnchor.note(anchorScopeFor('group', message.targetId), message, inboundSeq, {
+        kind: anchorKind,
+        // 文字点名也算"点名"——同人续接要认得出"他后来又点了一次名"。
+        named: matchesKeywords(message.content, config.policy.group.keywords) !== null,
+      });
+    }
 
     // 2026-11-24：**非 @ 的搜本/搜图确定性指令**（QQBOT_SEARCH_ANY_MESSAGE）。
     // 普通用户不会每次都 @；只服务这两个组件，命中就执行并结束（不进背景缓冲、不自发接话），
@@ -8140,12 +8398,22 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       if (await tryHandleSearchCommand(message, { allowNonMention: true })) return;
     }
 
+    // ⚠️ `/重置` 对**非 @ 群消息**原来不可达(下面那一支直接 return)—— 而群聊锚点新增了快照索引/
+    //    锚/代际,**必须在所有入口都能作废**,否则旧排队与旧关系会"复活"。
+    //    现在非 @ 与 @ 走**同一份完整重置**(真重置会话 + 清短期旁路 + 同一句回执)。
+    if (message.scene === 'group' && !message.isMention
+      && RESET_COMMANDS.has(String(message.content ?? '').trim())) {
+      await resetConversationNow(message);
+      return;
+    }
+
     // Group messages the bot was not addressed in are buffered, never answered
     // directly: buffering is free, and an @ later carries them as context. They
     // are also *only* buffered — folding them into the session now would cost a
     // model call per group message.
     if (message.scene === 'group' && !message.isMention) {
       groupContext.record(message.targetId, {
+        messageId: message.messageId,
         sender: message.senderName,
         content: message.content,
         hasImage: message.images.length > 0,
@@ -8185,16 +8453,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // ⚠️ 双叫且我排第一个的情形在 qq.js 判定层已仲裁过(isMention 保持 true),
       // 走不到这里;会走到这里的都是"这条在叫别人"的。
       if (message.mentionsForeignBot || message.mentionsOthers) {
-        // **顺手摘掉挂着的自发计时器**(1.172.1 / D291 复核):让贤前 ≤6s 武装的
-        // debounce/social-wait 照常 fire 会拿这条让贤消息当最新上下文开口 ——
-        // 与"三路全不接"差半拍。jitter 保留:那是上一条 @ 我的消息正在打的字,
-        // 这条让贤不该打断它。
-        const pending = groupTimers.get(message.targetId);
-        if (pending && pending.kind !== 'jitter') {
-          clearTimeout(pending.timer ?? pending);
-          groupTimers.delete(message.targetId);
-          log.info('让贤：摘掉挂着的自发计时器（这条不参与读空气）');
-        }
+        leaveFloor(message.targetId, message.senderId, { preserveQuestion: true });
         const firstBot = (message.mentions ?? []).find((entry) => entry?.bot && entry?.username);
         const firstNamed = (message.mentions ?? []).find((entry) => entry?.username);
         const called = firstBot?.username ?? firstNamed?.username ?? '别人';
@@ -8204,23 +8463,48 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
       // Someone naming the character is talking *to* it, not around it.
       const keyword = matchesKeywords(message.content, config.policy.group.keywords);
-      // So is a follow-up inside the conversation window that says "你" — people
-      // stop repeating the name once a conversation is underway, which is
-      // exactly when the bot must not fall silent.
-      const addressed =
-        keyword === null &&
-        groupContext.isWindowOpen(message.targetId) &&
-        looksAddressedToBot(message.content, config.policy.group.addressMarkers);
+      const ref = message.replyToMessageId;
+      const last = lastOutboundMessageIds.get(conversationKey);
+      const lastId = last?.recent?.includes(String(ref)) ? String(ref) : last?.id;
+      let knownId = lastId;
+      if (ref && String(ref) !== lastId && keyword === null) {
+        try {
+          if (stateStore.mediaLinksByOutbound({ bot: gateway.botName || 'bot', scene: 'group',
+            target: message.targetId, outboundId: String(ref) }).length) knownId = ref;
+        } catch { /* Unknown reference: do not assume it was addressed to us. */ }
+      }
+      const route = keyword !== null ? 'named' : groupContext.route(message,
+        config.policy.group.addressMarkers, knownId);
+      recordMetrics([{ key: `social.route.${route}`, value: 1 }]);
+      if (route === 'close' || route === 'other' || route === 'quiet') {
+        if (route !== 'quiet') {
+          const refId = message.replyToMessageId === undefined || message.replyToMessageId === null ? '' : String(message.replyToMessageId);
+          const quotedOther = route === 'other' && refId !== '' && groupAnchor.snapshots(anchorScopeFor('group', message.targetId))
+            .some((s) => s.id === refId && s.senderId !== '' && s.senderId !== String(message.senderId));
+          leaveFloor(message.targetId, message.senderId, quotedOther ? { preserveQuestion: true }
+            : route === 'close' ? { closingText: message.content } : undefined);
+        }
+        const pending = groupTimers.get(message.targetId);
+        if (pending) {
+          clearTimeout(pending.timer);
+          groupTimers.delete(message.targetId);
+        }
+        return;
+      }
+      const addressed = route === 'follow' || route === 'quote';
 
       if (keyword !== null || addressed) {
-        const reason = keyword !== null ? `提到了「${keyword}」` : '对话中直接对你说话';
-        const queued = groupTimers.get(message.targetId);
-        // ⚠️ 已经在"打字"的那一次不重复排队:连续被叫名字时,只回一次
-        // (否则每来一句就往后推,永远开不了口 —— 那也是另一种不像人)。
-        if (queued?.kind === 'jitter') {
-          log.info(`已经在打字了，不再排队（${reason}）`);
+        if (socialState.noteGroupMessage(message.targetId)) recordMetrics([{ key: 'social.answered.byPlain', value: 1, scope: message.targetId }]);
+        const reason = keyword !== null ? `提到了「${keyword}」` : '对话续接';
+        // 同人补充留在首轮背景，其他发言人独立计时。
+        const waiting = groupContext.waiting(message.targetId, message.senderId);
+        if (waiting && !message.replyToMessageId && !message.images.length) {
+          // 补充进正在等待的那一轮：这条消息的守卫归那一轮，失败时一起释放。
+          groupContext.merge(waiting, message);
           return;
         }
+        if (waiting) groupContext.bound(waiting, message.messageId);
+        const queued = groupTimers.get(message.targetId);
         if (queued) {
           clearTimeout(queued.timer);
           groupTimers.delete(message.targetId);
@@ -8237,12 +8521,12 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
           return;
         }
         log.info(`打字中：${(delay / 1000).toFixed(1)}s 后开口（${reason}）`);
-        const timer = setTimeout(() => {
-          groupTimers.delete(message.targetId);
-          void maybeGroupReply(message.targetId, { addressed: true, reason, message, named: keyword !== null });
+        const turn = groupContext.begin(message.targetId, message.senderId, true, message.messageId);
+        turn.timer = setTimeout(() => {
+          turn.timer = null;
+          void maybeGroupReply(message.targetId, { addressed: true, reason, message, named: keyword !== null, pendingTurn: turn });
         }, delay);
-        timer.unref?.();
-        groupTimers.set(message.targetId, { timer, kind: 'jitter' });
+        turn.timer.unref?.();
         return;
       }
 
@@ -8272,33 +8556,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
     // Bridge-level commands are handled here and never reach the agent.
     if (RESET_COMMANDS.has(message.content.trim())) {
-      // ⚠️ 2026-10-15(并行审查 F7):own 引擎在**有在途回合**时拒绝重置(抛错),
-      //    而 DSH 的 `resetConversation` 永不抛 —— 同一条命令两路两副面孔:
-      //    own 路那一刻被外层"处理消息失败"接住,用户**啥都收不到**(连"重置不了"都没有)。
-      //    现在 `planReset` 一次算清(提前问 isBusy + 兜住竞态抛错),措辞在 `src\reset-reply.js`。
-      const reset = planReset(runner, conversationKey);
-      if (!reset.ok) {
-        log.warn(`/重置 没做成（${reset.reason}，状态一个字没改）: ${reset.error?.message ?? '还有在途回合'}`);
-        await sendChunked(message, reset.reply);
-        return;
-      }
-      // 记忆交接要**让路**:`/重置` 的语义就是"清空重来"。
-      // (新会话本来就会触发交接,不挡的话重置等于没重置。)
-      // ⚠️ 顺序纪律:这句必须**在重置成功之后**加 —— 重置失败还抑制交接的话,
-      //    下一次真开口就白白丢一次旧记忆(那是"看起来成功了"的静默副作用)。
-      handoffSuppressed.add(conversationKey);
-      // T1-D(2026-10-29):重置一致地清**短期旁路** —— 补图账、群背景缓冲、待发合并、待自发口令。
-      // 长期记忆不删:/重置 = 清空短期上下文,不是遗忘她;后续检索仍按需给。
-      conversationImageCarry.clear(message.targetId);
-      groupContext.clear(message.targetId);
-      const droppedBursts = burstQueue.drop(conversationKey);
-      const pendingSelf = groupTimers.get(message.targetId);
-      if (pendingSelf) {
-        clearTimeout(pendingSelf.timer ?? pendingSelf);
-        groupTimers.delete(message.targetId);
-      }
-      log.info(`手动重置会话 → ${reset.sessionId}（本轮不交接记忆;短期旁路已清,待发合并丢弃 ${droppedBursts} 条）`);
-      await sendChunked(message, '（会话已重置，角色卡已重新加载）');
+      await resetConversationNow(message);
       return;
     }
 
@@ -8599,12 +8857,17 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       );
     }
 
+    let atOutcome = 'failed';
+    const groupTurn = message.scene === 'group'
+      ? groupContext.begin(message.targetId, message.senderId, true, message.messageId) : null;
+    if (groupTurn) message.__floorCancelled = () => groupTurn.cancelled;
     await semaphore.acquire();
     let groupReplied = false;
     try {
       // 走到这里说明**这是一条命令或控制指令** —— 它要立刻执行,不能等窗口。
       // 所以先把同一个会话里攒着的连发消息放出去:否则"她攒了三条话"和
       // "操作者的命令"会分两轮走,顺序还可能反(命令先答、攒的话后答)。
+      if (groupTurn?.cancelled) return;
       burstQueue.flush(conversationKey);
 
       // Images are fetched here because the provider refuses external URLs.
@@ -8613,17 +8876,57 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       //    而这条路原来只取"@ 那一条"的图(那条没有图),于是那 12 秒前的图**根本没上桌**,
       //    她又回了一句不搭界的话。上一轮只改了「连发合并」与「自发接话」两条路,漏了这条 ——
       //    而**被 @ 恰恰是最常走的那条**。
-      // ⚠️ 2026-10-16:私聊同权(追问颜色现场)—— 群与私聊同一个会话账本。
-      const mentionCarried = carriedConversationSources(message.targetId, message);
+      // ⚠️ **群聊锚点第一版(2026-12-09)**:群聊这一路**不再**用"窗内补图"(时间窗/紧邻/指代
+      //    会错带),改用 `src/group-anchor.js` 的**按证据选择**:当前附件 → 明确引用 →
+      //    有限同人续接 → 无可证关联。**私聊仍走旧账本**(本轮不改私聊口径)。
+      const isGroupTurn = message.scene === 'group';
+      const anchorScope = isGroupTurn ? anchorScopeFor('group', message.targetId) : null;
+      // T3/T4 引用解析**先算**:被引用的对象是不是**她自己发出去的那条**,决定了这一轮
+      // 该不该说"对象不可用" —— 「没收到」和「谈论这张图」不许同时成立。
+      const referenceMedia = resolveReferenceMedia(message);
+      const quotedId = message.replyToMessageId === undefined || message.replyToMessageId === null
+        ? '' : String(message.replyToMessageId);
+      const lastOutbound = lastOutboundMessageIds.get(String(conversationKey ?? ''));
+      const knownOutboundIds = new Set();
+      if (quotedId !== '' && (referenceMedia !== null || lastOutbound?.id === quotedId || lastOutbound?.recent?.includes(quotedId))) {
+        knownOutboundIds.add(quotedId);
+      }
+      // 截止序号 = **触发这条自己的入站序号**(入口已锁):等计时器/信号量/工具期间到达的消息
+      // 序号更大,选不进来 —— 「等待期间才到的 F 不进请求」就是这条。
+      const anchor = isGroupTurn
+        ? groupAnchor.select({
+          scope: anchorScope,
+          trigger: message,
+          anchorSeq: conversationImageCarry.seqOf(message) ?? null,
+          mode: 'addressed',
+          knownOutboundIds,
+        })
+        : null;
+      const mentionCarried = isGroupTurn ? [] : carriedConversationSources(message.targetId, message);
       const mentionSources = [message, ...mentionCarried].filter((entry) => entry?.images?.length);
-      const imageBlocks = await fetchImageBlocks(mentionSources.flatMap((entry) => entry.images), {
-        maxImages: config.policy.maxImages,
-        onSkip: (image, err) => log.warn(`跳过图片 ${image?.filename ?? '(无文件名)'}：${describeError(err)}`),
-      });
+      const fetched = isGroupTurn
+        ? await fetchLabeledImageBlocks(
+          anchor.selectedMedia.map((item) => ({ image: item.image, sourceKind: item.sourceKind })),
+          {
+            maxImages: config.policy.maxImages,
+            onSkip: (image, err) => log.warn(`跳过图片 ${image?.filename ?? '(无文件名)'}：${describeError(err)}`),
+          },
+        )
+        : null;
+      const imageBlocks = isGroupTurn
+        ? fetched.blocks
+        : await fetchImageBlocks(mentionSources.flatMap((entry) => entry.images), {
+          maxImages: config.policy.maxImages,
+          onSkip: (image, err) => log.warn(`跳过图片 ${image?.filename ?? '(无文件名)'}：${describeError(err)}`),
+        });
+      // 图旁来源标签(**独立参数**:塞进 imageBlocks 会被 normalizeLlmImages 抛)。
+      let imageLabels = isGroupTurn && fetched.labels.length > 0 ? fetched.labels : null;
       if (imageBlocks.length > 0) {
         log.info(
           `附带 ${imageBlocks.length} 张图片` +
-          (mentionSources.length > 1 ? `（来自 ${mentionSources.length} 条消息，窗内补图）` : ''),
+          (isGroupTurn
+            ? `（锚点证据=${anchor.evidence}，候选 ${anchor.selectedMedia.length} 张）`
+            : (mentionSources.length > 1 ? `（来自 ${mentionSources.length} 条消息，窗内补图）` : '')),
         );
       }
 
@@ -8643,7 +8946,10 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       //    "图=投喂"教学,她嘴上反复声明"这个图不是吃的"。
       //    消费端有闸 ≠ 生产侧有闸(D295 同族教训):注入侧改用**同一个**判据。
       const turnHasImage = imageBlocks.length > 0;
-      const turnHasBackgroundImages = mentionCarried.length > 0;
+      const turnHasBackgroundImages = isGroupTurn
+        // 群聊:只有**本条自带**的图算这一轮收到的;引用图/同串图一律只作背景,不算新投喂。
+        ? anchor.selectedMedia.some((item) => item.sourceKind !== 'own')
+        : mentionCarried.length > 0;
       // **复制粘贴梗**(2026-10-14,用户委派):命中时原文进"事实"、要求进"表达要求" ——
       //   两块分开是 D163 的硬规矩(原文塞进「照做但不要念出来」那一栏就自相矛盾了)。
       const copypastaHit = copypastaFor(message);
@@ -8651,12 +8957,47 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // T2:动作观察事实 —— 同群进行中/刚完成的搬图任务贴在消息旁(她答「发了没」有据可依)。
       const meituFact = meituActionFact(message);
       if (meituFact) turnFactList.push(meituFact);
+      if (isGroupTurn) {
+        // 锚点处置如实进事实:不可用就说不可用(**不用别的图片兜底**),目标不清就澄清。
+        if (anchor.disposition === 'unavailable') turnFactList.push(ANCHOR_UNAVAILABLE_FACT);
+        if (anchor.disposition === 'clarify') turnFactList.push(ANCHOR_CLARIFY_FACT);
+        if (fetched.dropped.some((drop) => drop.sourceKind !== 'own')) turnFactList.push(ANCHOR_UNAVAILABLE_FACT);
+        if (fetched.truncated > 0) {
+          turnFactList.push(
+            `（本轮候选图共 ${anchor.selectedMedia.length} 张，本轮只带上其中 ${fetched.blocks.length} 张，其余未附带；不要拿没附带的图猜内容。）`,
+          );
+        }
+      }
       // T3:引用解析事实 —— 引用的是不是她发的图?只在同 bot/同群发送绑定里查,查不到不猜。
       // T4 尾巴:绑定命中且图库文件可达 → 把那张图的像素也带上(实际 MIME;不换图不编内容)。
       //   像素在 turnHasImage 结算**之后**追加:引用她自己发的旧图不是用户新投喂。
-      const referenceMedia = resolveReferenceMedia(message);
-      if (referenceMedia?.block) imageBlocks.push(referenceMedia.block);
+      // ⚠️ 群聊:锚点已经按证据选过图时**不再**叠加出站绑定那条尾巴(否则绕过上限);
+      //   仍要叠加时,全局上限照样管它。
+      const referenceAllowed = !isGroupTurn || (anchor.selectedMedia.length === 0
+        && imageBlocks.length + 1 <= config.policy.maxImages);
+      if (referenceAllowed) {
+        if (referenceMedia?.block) imageBlocks.push(referenceMedia.block);
+        // 追加出站图**不整体清空标签**:按最终图片集合重算,保证每张图都有紧邻标签、
+        // 编号/总数与实际一致。私聊这一轮本来就没有标签,行为逐字不变。
+        if (referenceMedia?.block && isGroupTurn) {
+          imageLabels = imageBlocks.map((_, index) =>
+            renderImageLabel(index + 1, imageBlocks.length, ANCHOR_SOURCE_LABEL.quote));
+        }
+      }
       if (referenceMedia?.fact) turnFactList.push(referenceMedia.fact);
+      // 1.215.1 观测层埋点 A(@ 入口):`imageBlocks` 已定稿、模型还没叫 —— 指标失败只 warn。
+      if (isGroupTurn) {
+        emitAnchorMetrics({
+          scope: conversationKey,
+          entry: 'at',
+          anchor,
+          trigger: message,
+          imageBlocks,
+          fetched,
+          knownOutboundIds,
+          anchorScope,
+        });
+      }
       // 2026-11-24：这一轮给模型带多功能组件工具（搜本/发图）。工具会先把结果发出去，
       // 最终回复必须从同一个被动槽位账接着数，否则两段都挤在 seq=1（`initialSeq`）。
       const outbound = makeOutboundBudget();
@@ -8687,8 +9028,20 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         imageBlocks,
         // **P3-b**:主答话 = chat 用途,按实例装配决定是否带工具(默认 null = 行为一字不变)。
         toolContext,
+        // 图旁来源标签(群聊锚点第一版);没标签的旧调用行为逐字不变。
+        ...(isGroupTurn ? [{ imageLabels, cancelled: message.__floorCancelled }] : []),
       );
 
+      if (groupTurn?.cancelled) return;
+      if (groupTurn && result.timedOut) atOutcome = 'timeout';
+      if (groupTurn && isSilentReply(result.text)) {
+        if (outbound.seq || result.toolsUsed?.length) {
+          atOutcome = 'tool';
+          return;
+        }
+        result.text = '我没跟上，能再说具体一点吗？';
+        recordMetrics([{ key: 'social.route.clarification', value: 1 }]);
+      }
       const body = composeReply(result, message, {
         // ⚠️ 窗内补进来的旧图**只作背景**:他 @ 她那一轮里"图 + 一句骂人话"不该变成一顿饭
         // (用户 2026-10-08 的蟑螂现场就是这一类);真要投喂,发图那条自己会带图。
@@ -8698,10 +9051,49 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // 1.171.0 / D288:答话也是普通发言 —— 按短句分条(`sendSpokenLines` 里接 `msg_seq`),
       // 判据仍是"除标点/空白外一个字不丢"(D171 那笔账是截断欠的,分段不欠)。
       // F2:保真开关只读入口决策(不再用 turnModeFor 重判一次)。
-      const replyLines = planSpokenLines(body, mood, { label: '答话', decision: turnDecision });
+      // **2026-12-11**:答话是本轮**唯一**迁移到「按回复内容选表情」的入口(显式 emojiPolicy);
+      // 其余 9 个 planSpokenLines 调用点仍是 'legacy' 旧随机,行为一字不变。
+      let plannedEmoji = null;
+      const replyLines = planSpokenLines(body, mood, {
+        label: '答话',
+        decision: turnDecision,
+        emojiPolicy: 'library',
+        emojiSessionKey: conversationKey,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+      });
       // 工具若已经用掉被动槽位，最终回复从 `outbound.seq` 接着数（2026-11-24）。
-      await sendFinalReplyAfterTools(message, replyLines, { typing: true, initialSeq: outbound.seq });
-      groupReplied = message.scene === 'group';
+      // 可靠实发账(群聊锚点):**真正被答复的那些消息**才算数 —— 触发那条、锚点那条,
+      // 以及这一轮选中的图消息(只记触发消息的话,「图 → 文字问 → 回答」之后那张图永远
+      // 不算被答复过,下一次同人「这个呢」就会丢图)。
+      // ⚠️ **第一条真的送达就记**(D356 复验 P1-B):不能等全部分条发完 —— 段间有自然间隔,
+      // 下一轮(并发上限 2)可能在上一轮**还在分条**时就跑起来,那时账还没记就退化成 standalone。
+      // 发失败 / 一条都没送达 ⇒ 不记(旧排队与"没答上"都不许复活成续接依据)。
+      let anchorMarked = false;
+      const markAnchorAnswered = () => {
+        if (anchorMarked || message.scene !== 'group' || groupTurn?.cancelled || result.timedOut) return;
+        anchorMarked = true;
+        groupAnchor.markAnswered(anchorScope, message.messageId, anchor?.anchorId,
+          ...(anchor?.selectedMedia ?? []).map((item) => item.messageId));
+      };
+      if (groupTurn && !result.timedOut) message.__onChunkDelivered = (chunk) => {
+        groupContext.delivered(groupTurn, groupCursor, message.senderId, chunk);
+        markAnchorAnswered();
+      };
+      message.__onFirstDelivered = markAnchorAnswered;
+      // **含 emoji 那一条真的送达之后才记账**(2026-12-11):发送失败 / 被跳过 / 被限流都不记,
+      // 所以"上次没发出去"不会让下一轮误以为这枚已经用过。
+      message.__onSpokenLineDelivered = (index) => {
+        if (plannedEmoji !== null && plannedEmoji.lineIndex === index) {
+          rememberLibraryEmoji(conversationKey, plannedEmoji.glyph);
+        }
+      };
+      const delivered = await sendFinalReplyAfterTools(message, replyLines, { typing: true, initialSeq: outbound.seq });
+      delete message.__onChunkDelivered;
+      delete message.__onFirstDelivered;
+      delete message.__onSpokenLineDelivered;
+      groupReplied = message.scene === 'group' && delivered > 0;
+      if (groupReplied) markAnchorAnswered();
+      if (groupTurn && (!delivered || groupTurn?.cancelled || result.timedOut)) return;
       // 参与状态机(D277):被叫后回了话 = 她在场说了话(连击清零;自发开口才计数)。
       if (message.scene === 'group') socialState.noteSpoke(message.targetId, { selfInitiated: false });
       // 带上**回的是哪一条**(见上面入站日志的理由):一条入站对应一条回复,对不上就是 bug。
@@ -8717,6 +9109,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         replyText: body,
       });
     } catch (err) {
+      if (groupTurn?.cancelled) return;
       log.error(`处理消息失败会话=${conversationKey}`, err);
       try {
         await sendChunked(message, `（处理失败：${describeUserError(err)}）`);
@@ -8727,9 +9120,11 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // A group reply consumes the buffer (those messages are now in the
       // session) and resets the self-reply gates: the bot just spoke, so it
       // should not immediately speak again on its own.
-      if (groupReplied) {
-        groupContext.clear(message.targetId);
-        groupContext.noteReply(message.targetId);
+      if (groupTurn) {
+        groupTurn.finish();
+        if (groupReplied && atOutcome !== 'timeout') atOutcome = 'sent';
+        if (!groupReplied && groupTurn.cancelled) atOutcome = 'cancelled';
+        recordMetrics([{ key: `social.delivery.at.${atOutcome}`, value: 1 }]);
       }
       semaphore.release();
     }
@@ -9092,8 +9487,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   function scheduleGroupReply(groupId) {
     if (config.policy.group.mode !== 'auto') return;
     const existing = groupTimers.get(groupId);
-    // 已经在"打字"的那次不要被防抖顶掉:它比防抖更"有人味",而且马上就开口了。
-    if (existing?.kind === 'jitter') return;
+    // 等待点名或续接时，补充留给待答轮，避免另起一轮主动发言。
+    if (groupContext.waiting(groupId)) return;
     if (existing) clearTimeout(existing.timer ?? existing);
     groupTimers.set(
       groupId,
@@ -9119,26 +9514,28 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *   second-person follow-up): it ignores the message-count gate. `message` is
    *   the triggering message, whose images are fetched for the model.
    */
-  async function maybeGroupReply(groupId, { addressed = false, reason, message, named = false } = {}) {
+  async function maybeGroupReply(groupId, { addressed = false, reason, message, named = false, pendingTurn = null } = {}) {
     const conversationKey = sessionIdFor({ scene: 'group', targetId: groupId });
+
 
     // **F2 群自发入口决策**:在**任何 await 之前**定死(正文取触发这条的那条消息,
     // 没有就取群里最新一条;群背景是**入口快照**,之后不再回头读 buffer 重判)。
     // 反射轮只禁止继承；被叫时仍按当前正文判口径，纯自发只看背景、不授予任务口径。
     const selfSource = message ?? lastGroupMessage.get(groupId);
+    const groupCursor = pendingTurn?.cursor === undefined ? groupContext.cursor(groupId) : pendingTurn.cursor;
     const turnDecision = reflexTurnDecision(
       addressed ? 'group-self-addressed' : 'group-self',
       {
         conversation: conversationKey,
         // 未被叫的最新群消息是背景，不冒充发给机器人的当前请求。
         message: addressed ? selfSource : null,
-        groupBackground: groupContext.render(groupId),
+        groupBackground: groupContext.render(groupId, Date.now(), message?.messageId, groupCursor),
       },
     );
 
     // Never start a reply on top of a turn that is already running: the two
     // share one session queue, so the unrequested turn would delay a real one.
-    if (runner.isBusy(conversationKey)) {
+    if (!addressed && runner.isBusy(conversationKey)) {
       log.debug(`群 ${groupId} 有会话正在进行，推迟回复`);
       return;
     }
@@ -9148,7 +9545,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       ? config.policy.group.engagedCooldownMs
       : config.policy.group.cooldownMs;
 
-    if (!groupContext.shouldSelfReply(groupId, Date.now(), { skipMinMessages: addressed, cooldownMs })) {
+    if (!addressed && !groupContext.shouldSelfReply(groupId, Date.now(), { cooldownMs })) {
       const stats = groupContext.stats(groupId);
       log.info(
         `群 ${groupId} 暂不回复（待处理 ${stats.pending} 条，需 ${config.policy.group.minMessages} 条；` +
@@ -9244,16 +9641,26 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       }
     }
 
+    const turn = pendingTurn ?? groupContext.begin(groupId, selfSource?.senderId, addressed, selfSource?.messageId);
+    const isTurnCancelled = () => turn.cancelled;
+    let outcome = 'failed';
     await semaphore.acquire();
     try {
       // F2:群背景用**入口快照**(决策里的槽),不再在 await 之后再读 buffer。
+      // ⚠️ 群文字背景**只作当轮临时注入**:必须过 `wrapInject('scene', …)`,否则它会裸着
+      //    留在历史里,下一轮又被重发一遍(与 @ 路的 `withSceneTag` 同一口径,不许两套)。
       const context = turnDecision.slots.groupBackground ?? '';
-      const prompt = [
+      if (turn.cancelled) return;
+      const prompt = addressed && message ? [
+        withSceneTag(message, true, null),
+        context ? wrapInject('scene', context) : '',
+        wrapInject('notes', '对方正在和你对话。直接回应当前这句，群消息仅供参考，不要输出跳过标记。'),
+      ].join('\n') : [
         '[群聊] 下面是群里最近的消息。你可以自然地接一句，也可以选择不发言。',
         '场合是群聊：别把私聊的内容带进来，也别逐条点评。',
-        ...(reason ? ['', `注意：${reason} —— 这是在说你，接话是自然的。`] : []),
+        '如果群友正在彼此交谈，或对话已经结束，就不要插话。',
         '',
-        context,
+        context ? wrapInject('scene', context) : '',
         '',
         `如果没什么想说的、或者插话会显得突兀，就只回复 ${SILENT_TOKEN}。`,
       ].join('\n');
@@ -9261,23 +9668,81 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // A debounce-triggered reply has no triggering message of its own, so it
       // uses the newest one — otherwise a meme would reach the model as a bare
       // "[图片]" placeholder and it could not react to it at all.
-      // ⚠️ 2026-10-02 起还要把**时间窗内其他消息的图**一起带上:自发接话本来就是
-      //    "接群里刚才那几句",而那几句里的图只喂最后一条的话,照样会漏(见 `conversationImageCarry`)。
+      // ⚠️ **群聊锚点第一版(2026-12-09)**:这一路不再用"窗内补图",改用**同一个选择器**
+      //    (`src/group-anchor.js`)—— 与 @ 答话共用一套判据,不各写一套。
+      //    被叫(关键词/二人称)按触发那条判;纯自发取最新真人消息当焦点。
       const source = selfSource;
-      const selfCarried = carriedConversationSources(groupId, source);
-      const selfSources = [source, ...selfCarried].filter((entry) => entry?.images?.length);
-      const imageBlocks = selfSources.length > 0
-        ? await fetchImageBlocks(selfSources.flatMap((entry) => entry.images), {
-            maxImages: config.policy.maxImages,
-            onSkip: (image, err) => log.warn(`跳过图片 ${image?.filename ?? '(无文件名)'}：${describeError(err)}`),
-          })
-        : [];
+      const anchorScope = anchorScopeFor('group', groupId);
+      // 被引用的是不是**她自己发出去的那条**(出站图绑定命中 / 最近一条出站)?是 → 对象存在,
+      // 不许报"不可用"。**与 @ 路同一套判据**(D356 复验 P1-A:原来只认最近一条出站,
+      // 引用更老的出站图会被误报不可用)。
+      const selfReferenceMedia = source ? resolveReferenceMedia(source) : null;
+      const selfQuotedId = source?.replyToMessageId === undefined || source?.replyToMessageId === null
+        ? '' : String(source.replyToMessageId);
+      const selfKnownOutbound = new Set();
+      if (selfQuotedId !== ''
+        && (selfReferenceMedia !== null
+          || lastOutboundMessageIds.get(String(conversationKey ?? ''))?.id === selfQuotedId
+          || lastOutboundMessageIds.get(String(conversationKey ?? ''))?.recent?.includes(selfQuotedId))) {
+        selfKnownOutbound.add(selfQuotedId);
+      }
+      const anchor = groupAnchor.select({
+        scope: anchorScope,
+        trigger: addressed ? (message ?? null) : null,
+        // 截止序号:被叫 = 触发那条自己的序号(计时前就锁死了);自发 = 选定焦点那一刻。
+        anchorSeq: addressed && message
+          ? (conversationImageCarry.seqOf(message) ?? null)
+          : conversationImageCarry.currentSeq(groupId),
+        mode: addressed ? 'addressed' : 'self',
+        knownOutboundIds: selfKnownOutbound,
+      });
+      const fetched = await fetchLabeledImageBlocks(
+        anchor.selectedMedia.map((item) => ({ image: item.image, sourceKind: item.sourceKind })),
+        {
+          maxImages: config.policy.maxImages,
+          onSkip: (image, err) => log.warn(`跳过图片 ${image?.filename ?? '(无文件名)'}：${describeError(err)}`),
+        },
+      );
+      const imageBlocks = fetched.blocks;
+      let imageLabels = fetched.labels.length > 0 ? fetched.labels : null;
+      // 诊断不许说谎:0 张图时也要说清**为什么**(证据码 + 处置),否则"她为什么没看到图"无从查起。
+      log.info(
+        `群 ${groupId} 锚点：证据=${anchor.evidence} 处置=${anchor.disposition} `
+        + `候选=${anchor.selectedMedia.length} 张 实带=${imageBlocks.length} 张`,
+      );
       if (imageBlocks.length > 0) {
-        log.info(
-          `自发回复附带 ${imageBlocks.length} 张图片` +
-          (selfSources.length > 1 ? `（来自 ${selfSources.length} 条消息，窗内补图）` : ''),
+        log.info(`群回复附带 ${imageBlocks.length} 张图片（锚点证据=${anchor.evidence}）`);
+      }
+      const anchorFacts = [];
+      if (anchor.disposition === 'unavailable') anchorFacts.push(ANCHOR_UNAVAILABLE_FACT);
+      if (anchor.disposition === 'clarify') anchorFacts.push(ANCHOR_CLARIFY_FACT);
+      if (fetched.dropped.some((drop) => drop.sourceKind !== 'own')) anchorFacts.push(ANCHOR_UNAVAILABLE_FACT);
+      if (fetched.truncated > 0) {
+        anchorFacts.push(
+          `（本轮候选图共 ${anchor.selectedMedia.length} 张，本轮只带上其中 ${fetched.blocks.length} 张，其余未附带；不要拿没附带的图猜内容。）`,
         );
       }
+      // T3/T4 尾巴(与 @ 路**同一套**,D356 复验 P1-A):引用的是**她自己发的图** →
+      // 事实 + 像素 + 按最终图片集合重算标签。锚点已按证据选过图时不再叠加(否则绕过上限)。
+      const selfReferenceAllowed = anchor.selectedMedia.length === 0
+        && imageBlocks.length + 1 <= config.policy.maxImages;
+      if (selfReferenceAllowed && selfReferenceMedia?.block) {
+        imageBlocks.push(selfReferenceMedia.block);
+        imageLabels = imageBlocks.map((_, index) =>
+          renderImageLabel(index + 1, imageBlocks.length, ANCHOR_SOURCE_LABEL.quote));
+      }
+      if (selfReferenceMedia?.fact) anchorFacts.push(selfReferenceMedia.fact);
+      // 1.215.1 观测层埋点 B(自发 / 文字点名 / 二人称):`imageBlocks` 已定稿、模型还没叫。
+      emitAnchorMetrics({
+        scope: conversationKey,
+        entry: !addressed ? 'self' : (named ? 'named' : 'second_person'),
+        anchor,
+        trigger: addressed ? (message ?? null) : null,
+        imageBlocks,
+        fetched,
+        knownOutboundIds: selfKnownOutbound,
+        anchorScope,
+      });
 
       // Self-initiated: the mood may come from a topic in the buffered chatter,
       // so the newest message is offered to the mood detector too.
@@ -9286,37 +9751,45 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // 自己接话也要掷:她主动开口时"顺嘴提一句刚接的委托"最自然。
       const ledger = rollEconomy({ scene: 'group', proactive: true });
       const turnHasImage = imageBlocks.length > 0;
-      const turnHasBackgroundImages = selfCarried.length > 0;
+      // 只有**焦点那条自带**的图算这一轮收到的;引用图/同串图只作背景,不算新投喂。
+      const turnHasBackgroundImages = anchor.selectedMedia.some((item) => item.sourceKind !== 'own');
       // 2026-11-24：自发接话轮也给模型带搜本/发图工具。自发路径发的是**主动消息**
       // （`messageId: undefined`），工具与最终回复都走主动；被动槽位账此时不会增长。
       const outbound = makeOutboundBudget();
       const selfSynthetic = { scene: 'group', targetId: groupId, messageId: undefined, content: source?.content ?? '' };
+      selfSynthetic.__floorCancelled = isTurnCancelled;
       const toolContext = buildToolContext(source, conversationKey, makeToolRuntime(selfSynthetic, outbound));
+      if (turn.cancelled) return;
       const result = await runner.runTurn(
         conversationKey,
-        withStyleNudge(prompt, await turnNotes(mood, source, ledger, null, {
-          // 注入与结算同口径(2026-10-23,同答话路):窗内旧图只作背景,不灌"图=投喂"教学。
-          hasImage: turnHasImage && !turnHasBackgroundImages,
-          backgroundImages: turnHasBackgroundImages,
-          // F2:群自发消费的是入口那份**反射轮决策**(不继承用户任务,不写继承表)。
-          decision: turnDecision,
-          searchTools: Boolean(toolContext),
-        })),
+        withStyleNudge(
+          anchorFacts.length > 0 ? withTurnFacts(prompt, anchorFacts) : prompt,
+          await turnNotes(mood, source, ledger, null, {
+            // 注入与结算同口径(2026-10-23,同答话路):窗内旧图只作背景,不灌"图=投喂"教学。
+            hasImage: turnHasImage && !turnHasBackgroundImages,
+            backgroundImages: turnHasBackgroundImages,
+            // F2:群自发消费的是入口那份**反射轮决策**(不继承用户任务,不写继承表)。
+            decision: turnDecision,
+            searchTools: Boolean(toolContext),
+          }),
+        ),
         config.policy.replyTimeoutMs,
         imageBlocks,
         toolContext,
+        { imageLabels, cancelled: isTurnCancelled },
       );
 
-      // The model call happened either way, so the gates reset either way —
-      // otherwise a silent decision would be re-asked on the very next message.
-      groupContext.noteReply(groupId);
-      groupContext.clear(groupId);
-
+      if (turn.cancelled) return;
+      if (!addressed) groupContext.noteAttempt(groupId);
       if (result.timedOut) {
+        outcome = 'timeout';
         log.warn(`自发发言超时，跳过（群 ${groupId}）`);
         return;
       }
-      if (isSilentReply(result.text)) {
+      if (addressed && isSilentReply(result.text) && outbound.seq === 0 && !result.toolsUsed?.length) {
+        recordMetrics([{ key: 'social.route.clarification', value: 1 }]);
+      } else if (isSilentReply(result.text)) {
+        outcome = result.toolsUsed?.length ? 'tool' : 'silent';
         // 看了但不想说 → 下次自发重查的间隔拉长一档(D90)。
         socialRecheckSkips.set(groupId, (socialRecheckSkips.get(groupId) ?? 0) + 1);
         log.info(`群 ${groupId}：模型选择不发言（连续 ${socialRecheckSkips.get(groupId)} 次，自发重查会退避）`);
@@ -9327,12 +9800,17 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
       // ⚠️ **这一轮是不是"有人跟她说话"**(2026-10-09):`addressed` 是排这条回复时就带来的
       //    (@ / 关键词 / 第二人称 / 读空气重试——见下面 `maybeGroupReply` 的注释);
-      //    这里再兜一层第二人称判据,**复用同一个** `looksAddressedToBot`(不许写第二份判断)。
-      const answering = addressed || looksAddressedToBot(source?.content ?? '', config.policy.group.addressMarkers);
+      //    只认入口决策，不能把群里任意一个“你”再次升级为答话。
+      const answering = addressed;
+      const clarification = /^为(?:什么|啥)/u.test(source?.content ?? '')
+        ? '你指的是哪一步？我想先弄清具体原因。'
+        : /^(?:怎么|如何)/u.test(source?.content ?? '')
+          ? '具体卡在哪一步了？'
+          : '我没跟上，能再说具体一点吗？';
       // ⚠️ 1.106.2(D174):**答话(answering)原样一条**,纯主动发言按短句分条发 ——
       //    判断只此一处(`planSpokenLines` 里的 `addressed`),与 D171 那条"答话不截"同源。
       const lines = planSpokenLines(
-        composeReply(result, source, {
+        composeReply(isSilentReply(result.text) ? { ...result, text: clarification } : result, source, {
           // ⚠️⚠️ **2026-10-09 修的用户现场**:自发接话那条路,`imageBlocks` 里装的往往是
           //    **时间窗内别人的图**(`selfCarried`,背景图)——那图**根本不是发给她的**。
           //    旧写法把 `hasImage: turnHasImage` 一概传下去,于是「窗内补图 = 有人投喂她」
@@ -9350,13 +9828,34 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         { label: '自发发言', decision: turnDecision },
       );
       const synthetic = selfSynthetic;
+      // ⚠️ **第一条真的送达就记**(D356 复验 P1-B):不等全部分条发完 —— 否则并发窗口里
+      // 下一轮追问会退化成 standalone。发失败 / 一条都没送达 ⇒ 不记。
+      let selfMarked = false;
+      const markSelfAnswered = () => {
+        if (selfMarked || turn.cancelled) return;
+        selfMarked = true;
+        outcome = 'sent';
+        groupAnchor.markAnswered(anchorScope, addressed ? message?.messageId : null, anchor.anchorId,
+          ...anchor.selectedMedia.map((item) => item.messageId));
+      };
+      synthetic.__onChunkDelivered = (chunk) => {
+        groupContext.delivered(turn, groupCursor, anchor.speakerId, chunk);
+        markSelfAnswered();
+      };
       // 只用本轮点名的原消息，不借群里最新一条；泛插话和窗口内「你」仍照旧。
       const passiveFallback = addressed && named && message?.scene === 'group'
         && !message.isMention && message.targetId === groupId && message.messageId
         ? { trigger: message, seq: 0, delivered: 0 }
         : undefined;
-      // 工具在自发轮走主动消息，`outbound.seq` 通常仍是 0；带上它只是保持同一口径。
-      await sendFinalReplyAfterTools(synthetic, lines, { typing: true, passiveFallback, initialSeq: outbound.seq });
+      synthetic.__onFirstDelivered = markSelfAnswered;
+      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { typing: true, passiveFallback, initialSeq: outbound.seq });
+      delete synthetic.__onChunkDelivered;
+      delete synthetic.__onFirstDelivered;
+      if (turn.cancelled || !delivered) return;
+      // 可靠实发账(群聊锚点):**真正被答复的那些消息**才算数 —— 触发那条、锚点那条、
+      // 以及这一轮选中的图消息。纯自发轮**同样要记**(否则「图 → 她自发答过 → 追问」
+      // 那条链永远断在"她没真答过")。发失败 / 一条都没送达 ⇒ 不记。
+      if (delivered > 0 && (!passiveFallback || passiveFallback.delivered > 0)) markSelfAnswered();
       if (passiveFallback && passiveFallback.delivered === 0) return;
       // 参与状态机(D277):这轮算不算"她找话"——判据只用本轮**真实被叫**(`addressed`:
       // @ / 关键词 / 私聊 / 读空气重试),不拿 `answering`(它还含"正文像在对她说"的宽判据,
@@ -9387,6 +9886,10 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     } catch (err) {
       log.error(`自发发言失败 群=${groupId}`, err);
     } finally {
+      turn.finish();
+      const entry = named ? 'named' : addressed ? 'direct' : 'ambient';
+      if (turn.cancelled && outcome !== 'sent') outcome = 'cancelled';
+      recordMetrics([{ key: `social.delivery.${entry}.${outcome}`, value: 1 }]);
       semaphore.release();
     }
   }
@@ -9553,8 +10056,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   }
 
   /**
-   * **盯梢新消息 → QQ 私聊推送**(2026-11-10;主人拍板:推给爱丽丝的私聊、只推 new 新条目
-   * + OpenRouter 价格大幅变动)。
+   * **盯梢新消息 → QQ 私聊推送**(2026-11-10;主人拍板:推给爱丽丝的私聊、只推 new 新条目；
+   * 2026-12-22 取消 OpenRouter 价格变动情报)。
    *
    * 四条边界(都不是"顺手加的"):
    *   ① **只读**:`createFeedPushReader` 用 readOnly 连接,不写盯梢库、不碰 .env;
@@ -9591,7 +10094,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   })();
   if (feedQQ) {
     log.info(
-      `盯梢→QQ：开启（私聊推送；只推新条目 + OpenRouter 价格变动 ≥${feedQQ.cfg.qqPricePct}%；`
+      `盯梢→QQ：开启（私聊推送；只推新条目；价格变动情报已取消；`
       + `目标 …${String(feedQQ.c2cTarget).slice(-6)}）`,
     );
   }
@@ -9827,12 +10330,9 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       }
       const rows = feedQQ.reader.pending({ cursor: feedQQ.cursor, limit: 50 });
       if (rows.length === 0) return;
-      const picks = selectPushable(rows, {
-        pricePct: feedQQ.cfg.qqPricePct,
-        previousFor: (query) => feedQQ.reader.previousFor(query),
-      });
+      const picks = selectPushable(rows);
       if (picks.length === 0) {
-        // 这一批没有可推的(正文更新等):cursor 推到这批最大一条,别每轮重复扫。
+        // 这一批没有可推的新条目(只有 updated 等):cursor 推到这批最大一条,别每轮重复扫。
         const maxAt = rows.reduce((top, row) => Math.max(top, Number(row.detectedAt) || 0), feedQQ.cursor);
         feedQQ.cursor = maxAt;
         stateStore.setMeta(FEED_QQ_CURSOR_KEY, String(feedQQ.cursor));
@@ -9956,4 +10456,3 @@ if (IS_MAIN) {
     process.exit(1);
   });
 }
-

@@ -236,7 +236,7 @@ After configuring, restart the process, then @-mention the bot in an authorized 
 
 ### 4.3 Feed watch (盯梢): update-source monitoring and push (example sources: model catalog and vendor update pages)
 
-A standalone monitor checks registered sources and writes new entries to a local inbox. Repeated changes to the same item from the same source within the coalescing window update one entry instead of creating more. `FIXED_FEED_SOURCES` in `src/feed-sources.js` supplies one model catalog API and two vendor update pages as examples. To use another source, change the adapter; unknown response formats are treated as errors, not as "no updates". The examples use a provisional 60-minute window and at most 10 inbox entries per source and item per calendar day (Asia/Shanghai).
+A standalone monitor checks registered sources and writes new entries to a local inbox. Repeated changes to the same item from the same source within the coalescing window update one entry instead of creating more. `FIXED_FEED_SOURCES` in `src/feed-sources.js` supplies one model catalog API and two vendor update pages as examples. **Since 2026-12-22, price-change intel is cancelled: OpenRouter delivers only new models; price/description updates to existing models advance the baseline silently and are not written to the inbox, pushed, or shown in the web news slot. The two vendor update pages keep new entries and body updates.** To use another source, change the adapter; unknown response formats are treated as errors, not as "no updates". The examples use a provisional 60-minute window and at most 10 inbox entries per source and item per calendar day (Asia/Shanghai).
 
 From the repository root, run `node scripts/feed-watch.mjs once` for one check, or use `watch` to keep checking. Use `status` to inspect the monitor and `inbox` to see the entries. The monitor does not read `.env`, start the bot, or call QQ or the model. It writes `data/feed-watch/feed.db` by default. If you set `--root <directory>`, pass that same directory to each subcommand; the filename is always `feed.db`.
 
@@ -252,7 +252,7 @@ QQBOT_FEED_QQ_MAX_PER_TICK=3
 
 - `QQBOT_FEED_DB` must point to the same file the monitor writes. **Leaving it empty disables the bot's feed readers**, not the standalone monitor. The bot accesses this database read-only.
 - `QQBOT_FEED_QQ` defaults to `false`. Set `QQBOT_FEED_QQ_C2C` explicitly before enabling it; otherwise the bot may pick the most recently active DM from memory. The first run does not send historical entries.
-- `QQBOT_FEED_QQ_INTERVAL_MS` sets the check interval (5000–3600000, default 60000); `QQBOT_FEED_QQ_MAX_PER_TICK` caps messages per tick (1–20, default 3). `QQBOT_FEED_QQ_PRICE_PCT` sets the percentage threshold for OpenRouter price-change notifications (default 50).
+- `QQBOT_FEED_QQ_INTERVAL_MS` sets the check interval (5000–3600000, default 60000); `QQBOT_FEED_QQ_MAX_PER_TICK` caps messages per tick (1–20, default 3). QQ push now covers only new entries; the retired `QQBOT_FEED_QQ_PRICE_PCT` threshold is no longer read and can be removed from old `.env` files.
 - `QQBOT_FEED_NEWS` and `QQBOT_FEED_NEWS_LIMIT` apply to the private web front-end's read-only news slot (1–50 entries, default 20). The public version does not include the news slot.
 
 The public self-test does not verify external sources or QQ delivery. If nothing arrives, check that the monitor and bot point to the same database, then check the switches, DM recipient, and local log.

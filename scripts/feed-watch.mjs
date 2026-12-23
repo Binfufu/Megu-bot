@@ -217,7 +217,7 @@ export async function runFeedCycle({ store, root, sources = FIXED_FEED_SOURCES, 
         applied = store.recordNotModified(source,{now:checkedAt,etag:response.etag || before?.etag,lastModified:response.lastModified || before?.lastModified});
       } else {
         const items = parse(source,response.text);
-        applied = store.applySnapshot(source,items,{now:checkedAt,coalesceMs:source.coalesceMs,maxPerKeyPerDay:source.maxInboxPerKeyPerDay,etag:response.etag,lastModified:response.lastModified});
+        applied = store.applySnapshot(source,items,{now:checkedAt,coalesceMs:source.coalesceMs,maxPerKeyPerDay:source.maxInboxPerKeyPerDay,deliverUpdates:source.deliverUpdates !== false,etag:response.etag,lastModified:response.lastModified});
       }
       store.exportInbox(path.join(root,'inbox'));
       exportLatest(store,root,[source]);
