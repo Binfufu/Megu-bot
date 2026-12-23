@@ -25,6 +25,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createOwnEngine } from '../src/engine.js';
 import { SqliteStateStore } from '../src/sqlite-store.js';
 import { withFacts } from '../src/style.js';
+import { probeGroupAnchor } from './probe-group-anchor.mjs';
 import {
   extractFacts,
   extractHealthSignals,
@@ -75,6 +76,15 @@ const LEGACY_FACT_SCHEMA = `
 `;
 
 export function registerHealthFactTests({ test, assert: _assert }) {
+  test('私聊事实按用户隔离，另一人的退烧不能改写本人事实', () => {
+    const root = path.resolve('data/index');
+    fs.mkdirSync(root, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(root, 'health-owner-'));
+    const { status, report } = probeGroupAnchor(dir, 'private-fact-owner');
+    const failed = report.checks.filter(c => !c.ok);
+    assert.equal(status, 0, JSON.stringify(failed));
+    assert.equal(failed.length, 0);
+  });
   test('健康语义:否定/问句/第三人/恢复都不再记成"自己病了"', () => {
     const kinds = (text) => extractFacts(text).map((fact) => `${fact.kind}:${fact.value}/${fact.detail}`);
     // 正向自述照收
@@ -95,8 +105,19 @@ export function registerHealthFactTests({ test, assert: _assert }) {
     assert.equal(signals.events.length, 1);
     assert.equal(signals.events[0].polarity, 'resolved');
     assert.equal(extractHealthSignals('我没有胃疼').events[0].polarity, 'refuted');
+    for (const text of ['我已经退烧了', '退烧了。', '我烧退了']) {
+      const [event] = extractHealthSignals(text).events;
+      assert.equal(event.value, '发烧');
+      assert.equal(event.polarity, 'resolved');
+    }
+    for (const text of ['我还没退烧了', '我退烧了吗？', '同学退烧了', '如果我退烧了', '退烧药吃了']) {
+      assert.ok(!extractHealthSignals(text).events.some(e => e.polarity === 'resolved'));
+    }
     assert.equal(extractHealthSignals('你胃疼吗？').events[0].question, true);
     assert.equal(extractHealthSignals('他胃疼').events[0].subject, 'other');
+    assert.equal(extractHealthSignals('班长发烧了').events[0].subject, 'other');
+    assert.equal(extractHealthSignals('我发烧好多了，但还没退烧').events[0].polarity, 'active');
+    assert.equal(extractHealthSignals('我身体好多了').generic, null);
     // 泛化恢复:只认整小句;「好了,走吧」不是病好了
     assert.equal(extractHealthSignals('我没事啊').generic, 'denial');
     assert.equal(extractHealthSignals('我没事啊').genericBody, true, '「我没事」是在说身体');
@@ -301,7 +322,10 @@ export function registerHealthFactTests({ test, assert: _assert }) {
         return start < 0 ? '' : value.slice(start, value.indexOf('\n  }', start));
       })();
       return /extractHealthSignals\(text\)/.test(learn)
-        && /forgetMeta\(healthDenialKey\(scope, 'self'\)\)/.test(learn)
+        && /forgetMeta\(healthDenialKey\(scope, subject\)\)/.test(learn)
+        && learn.includes('const subject = isGroup ? nameSubject ?? message.senderId : message.senderId')
+        && facts.includes('const currentSubject = message.senderId')
+        && facts.includes("subject: message.scene === 'group' ? null : currentSubject")
         && /preExistingActive/.test(learn)
         && /factVisible\(fact, \{ now, healthWindowMs: memoryCfg\.health\.windowMs \}\)/.test(facts)
         && /healthDenialKey\(scope, currentSubject\)/.test(facts);
@@ -313,7 +337,7 @@ export function registerHealthFactTests({ test, assert: _assert }) {
       'factVisible(fact)',
     )), false, '撤掉读取窗口 → 红');
     assert.equal(wiringHolds(source.replace(
-      "stateStore.forgetMeta(healthDenialKey(scope, 'self'));",
+      "stateStore.forgetMeta(healthDenialKey(scope, subject));",
       '',
     )), false, '撤掉"新自述清旧提示" → 红');
     assert.equal(wiringHolds(source.replace(

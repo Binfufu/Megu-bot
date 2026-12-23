@@ -148,18 +148,24 @@ try {
       'docs/16-边界契约-公开版.md', 'docs/命令与关键字.md',
       // JM 接线哨兵只读示例环境文件(只含键名与注释,无凭据)
       '.env.example',
+      // Emoji 真库：公开套件 + 纯逻辑模块 + 随仓默认库与官方数据（只读仓内文件，不带私有 CSV）
+      'scripts/selftest-emoji-library.js', 'src/emoji-library.js', 'src/emoji-library-store.js',
+      'scripts/emoji-library.mjs',
+      'content/emoji/emoji-library.default.json', 'content/emoji/emoji-test-17.0.txt',
+      // 公开套件要读 README 的运行态措辞（它本来就是公开文件，zone-manifest 已登记 P）
+      'content/emoji/README.md',
     ]) copy(relative);
     assert.equal(fs.existsSync(path.join(temp, 'resources')), false);
     assert.equal(fs.existsSync(path.join(temp, 'data')), false);
     const result = run(['--public']);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /PUBLIC SUBSET ONLY/);
-    assert.match(result.stdout, /14 suites，\d+ registered cases/);
+    assert.match(result.stdout, /15 suites，\d+ registered cases/);
     assert.match(result.stdout, /\d+ passed, 0 failed/);
   });
   test('公开 --out 以仓库根解析相对路径，skip 单独计数不冒充 passed', () => {
     // 覆盖全部公开套件名称前缀：新增套件也必须让本用例保持"全部跳过"的前提。
-    const result = run(['--public', '--out', 'entry-output.log'], { QQBOT_SELFTEST_SKIP: 'meitu-,engine-tools,content-pack,world-pack,jm-,catalog,接线,params:,config params:,模型参数:' });
+    const result = run(['--public', '--out', 'entry-output.log'], { QQBOT_SELFTEST_SKIP: 'meitu-,engine-tools,content-pack,world-pack,jm-,catalog,接线,params:,config params:,模型参数:,emoji库' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const summary = result.stdout.match(/(\d+) passed, (\d+) failed, (\d+) skipped/);
     assert.ok(summary, result.stdout);
@@ -167,7 +173,7 @@ try {
     assert.ok(Number(summary[3]) >= 50, `skip 要有单独计数(实际 ${summary[3]})`);
     const registered = result.stdout.match(/公开覆盖：(\d+) suites，(\d+) registered cases/);
     assert.ok(registered, result.stdout);
-    assert.equal(Number(registered[1]), 14, '公开套件数必须与登记一致');
+    assert.equal(Number(registered[1]), 15, '公开套件数必须与登记一致');
     assert.equal(Number(summary[1]) + Number(summary[3]), Number(registered[2]), 'passed + skipped 必须等于注册总数(skip 不能冒充 passed)');
     const output = fs.readFileSync(path.join(temp, 'entry-output.log'), 'utf8');
     assert.match(output, /PUBLIC SUBSET ONLY/);

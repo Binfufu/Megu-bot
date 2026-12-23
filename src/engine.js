@@ -386,6 +386,10 @@ export function createOwnEngine(options) {
     }
     // ④ turn:本轮 = 贡献者注入(自报家门)+ 用户这句
     const blocks = [];
+    if (lastDay && key.startsWith('qqbot-c2c-')) {
+      const previous = formatStamp(history.at(-1).at, { now: atNow });
+      blocks.push(wrapInject('facts', `当前 ${formatStamp(atNow, { now: atNow })}，上轮 ${previous}。旧近况只代表当时，助手的猜测和提问不算用户自述。以本人最新说明为准，未更新时不要反复追问。`));
+    }
     for (const contributor of turnContributors) {
       const body = contributor.render({ key, text, now: now() });
       if (body && String(body).trim() !== '') blocks.push(wrapInject(contributor.kind, String(body)));
@@ -485,6 +489,13 @@ export function createOwnEngine(options) {
     async runTurn(conversationKey, text, turnTimeoutMs, imageBlocks, toolContext = null, turnOptions = {}) {
       if (stopped) throw new Error('engine stopped');
       const images = normalizeLlmImages(imageBlocks);
+      // 群聊锚点第一版(2026-12-09):图旁来源标签走**独立参数**(不能塞进 imageBlocks)。
+      // 重试/工具降级/续轮共用同一份来源绑定,不重复追加。
+      const imageLabels = Array.isArray(turnOptions?.imageLabels) && turnOptions.imageLabels.length > 0
+        ? [...turnOptions.imageLabels] : null;
+      if (imageLabels && imageLabels.length !== images.length) {
+        throw new Error(`own 引擎: imageLabels 数量(${imageLabels.length})与图片数量(${images.length})不一致`);
+      }
       const key = String(conversationKey ?? '');
       const s = stateFor(key);
       s.pending += 1;
@@ -495,6 +506,8 @@ export function createOwnEngine(options) {
         s.busy = true;
         try {
           if (stopped) throw new Error('engine stopped');
+          const cancelled = () => turnOptions?.cancelled?.() === true;
+          if (cancelled()) return { cancelled: true };
           active.add(controller);
           deadline = setTimeout(() => controller.abort(new DOMException('engine turn deadline exceeded', 'TimeoutError')),
             Math.max(1, turnTimeoutMs ?? timeoutMs));
@@ -594,9 +607,17 @@ export function createOwnEngine(options) {
           const capacityMessages = structuredClone(messages);
           if (images.length) capacityMessages.at(-1).content = [
             { type: 'text', text: messages.at(-1).content },
-            ...images.map(url => ({ type: 'image_url', image_url: { url } }))];
+            // 图旁标签也算进容量(它们真的在请求里);没给标签的旧调用行为不变。
+            ...images.flatMap((url, index) => {
+              const block = { type: 'image_url', image_url: { url } };
+              const label = imageLabels?.[index];
+              return typeof label === 'string' && label !== ''
+                ? [block, { type: 'text', text: label }]
+                : [block];
+            })];
           checkInputCapacity(capacityMessages);
           // user 轮先落库(append-only;她答不答都落 —— 用户确实说了)
+          if (cancelled()) return { cancelled: true };
           const userTurnId = store.appendConversationTurn({ key, role: 'user', content: messages.at(-1).content, at,
             // ⚠️ 2026-10-18(P1-A 连带修):`rawText` 的语义是**原始桥提示词** ——
             //    桥自己注入的块(交接/事实/长期记忆,全部 `[[bridge-inject …]]` 自报家门,D177)
@@ -627,6 +648,7 @@ export function createOwnEngine(options) {
           // · 重试仍失败 ⇒ 抛**原错误**(次生错误不覆盖原始故障面);
           // · 重试成功 ⇒ warn + 通知装配层(`onUnsupportedTools`),本回合不再发 tools。
           const firstOptions = { timeoutMs: turnTimeoutMs ?? timeoutMs, images: imageBlocks, signal,
+            ...(imageLabels ? { imageLabels } : {}),
             observation: { key, userTurnId, resetId: s.resetId }, ...(tools ? { tools } : {}) };
           let response;
           try {
@@ -634,8 +656,10 @@ export function createOwnEngine(options) {
           } catch (error) {
             const status = Number(error?.status);
             const unsupportedTools = tools !== null && (status === 400 || status === 422);
+            if (cancelled()) return { cancelled: true };
             if (!unsupportedTools) throw error;
             const noToolsOptions = { timeoutMs: turnTimeoutMs ?? timeoutMs, images: imageBlocks, signal,
+              ...(imageLabels ? { imageLabels } : {}),
               observation: { key, userTurnId, resetId: s.resetId } };
             try {
               response = await cancellableChat(messages, noToolsOptions, key, 'main', roundClient);
@@ -657,9 +681,11 @@ export function createOwnEngine(options) {
             // 直到模型不再要工具;预算耗尽显式失败,绝不把中间文本当答案。
             const capById = new Map((toolContext.capabilities ?? []).map((cap) => [cap.id, cap]));
             const loopOptions = { timeoutMs: turnTimeoutMs ?? timeoutMs, images: imageBlocks, signal,
+              ...(imageLabels ? { imageLabels } : {}),
               observation: { key, userTurnId, resetId: s.resetId }, tools };
             for (let rounds = 0; ; rounds += 1) {
               signal.throwIfAborted();
+              if (cancelled()) return { cancelled: true };
               const action = nextLoopAction({ rounds, maxRounds: toolContext.maxRounds, response });
               if (action.action === 'finish') break;
               if (action.action === 'budget-exhausted') {
@@ -671,6 +697,7 @@ export function createOwnEngine(options) {
               for (const call of action.calls) {
                 let args = null;
                 try { args = JSON.parse(call.function?.arguments ?? '{}'); } catch { /* 坏参数走 INVALID_ARGUMENTS */ }
+                if (cancelled()) return { cancelled: true };
                 const outcome = await executeAuthorized({
                   capability: capById.get(String(call.function?.name ?? '')) ?? null,
                   args,
@@ -684,17 +711,20 @@ export function createOwnEngine(options) {
               messages = [...messages,
                 buildAssistantMessage(response),
                 ...buildToolResultMessages(action.calls, results)];
+              if (cancelled()) return { cancelled: true };
               response = await cancellableChat(messages, loopOptions, key, 'main', roundClient);
             }
             toolsUsed = [...new Set(toolsUsed)];
           }
           signal.throwIfAborted();
+          if (cancelled()) return { cancelled: true };
           const reply = String(response?.text ?? '').trim();
           s.lastAt = now();
           saveState(key, s);
           if (reply === '') {
             // g8:空响应 = 这轮她选择不说(与模型真跳过同一条路径);assistant 轮不落
             return { text: SILENT_TOKEN, reason: reasonForFinish(response?.finishReason), timedOut: false,
+              ...(toolsUsed.length ? { toolsUsed } : {}),
               observation: { key, userTurnId, resetId: s.resetId } };
           }
           const usage = response?.usage ?? null;
@@ -716,6 +746,7 @@ export function createOwnEngine(options) {
             },
           });
           return { text: reply, reason: reasonForFinish(response?.finishReason), timedOut: false,
+            ...(toolsUsed.length ? { toolsUsed } : {}),
             observation: { key, userTurnId, resetId: s.resetId } };
         } catch (error) {
           if (signal.aborted && signal.reason?.name === 'TimeoutError') {

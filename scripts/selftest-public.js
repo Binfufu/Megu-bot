@@ -22,6 +22,7 @@ import { registerParamsTests } from './selftest-params.js';
 import { registerConfigParamsTests } from './selftest-config-params.js';
 import { registerModelParamsTests } from './selftest-model-params.js';
 import { registerContractPublicTests } from './selftest-contract.js';
+import { registerEmojiLibraryTests } from './selftest-emoji-library.js';
 import { selftestPublicCommandDoc } from './command-index.js';
 
 export async function runPublicSelftest() {
@@ -47,6 +48,7 @@ export async function runPublicSelftest() {
   register('config-params（主配置兼容接线/文件/包/env 来源）', registerConfigParamsTests);
   register('model-params（模型字段来源/校验/热覆盖/秘密边界）', registerModelParamsTests);
   register('contract-public（边界契约公开视图：公开锚点/页面同步/无决策号）', registerContractPublicTests);
+  register('emoji-library（Emoji 真库：官方规范校验/生效库合成/本地覆盖存取）', registerEmojiLibraryTests);
   register('command-doc-public（命令表公开视图：公开渲染/无决策号/生成页同步）', ({ test }) => {
     test('命令与关键字公开视图', async () => { await selftestPublicCommandDoc(); });
   });

@@ -34,6 +34,24 @@ test('real runner baseline -> new -> same -> 304 reaches local files once',()=>f
  clock=1800000;await run();assert.equal(store.status().inboxCount,1);
  clock=2400000;status=304;await run();assert.equal(store.sourceState(high.id).lastSuccessAt,clock);assert.equal(store.status().inboxCount,1);
 }));
+test('runner honors deliverUpdates:false: price-like updates advance baseline silently, new keys still deliver',()=>fixture(async({root,store})=>{
+ let clock=600001;const logs=[];const source={...high,deliverUpdates:false};
+ let items=[{...item,summary:'price v1'}];
+ const cycles=()=>logs.filter(entry=>entry.event!=='feed_alert');
+ const run=()=>runFeedCycle({root,store,sources:[source],now:()=>clock,force:true,fetchSource:async()=>({status:200,text:'synthetic'}),parse:()=>items,log:entry=>logs.push(entry)});
+ await run();assert.equal(store.status().inboxCount,0); // baseline
+ clock=1200000;items=[{...item,summary:'price v2'}];await run();
+ assert.equal(store.status().inboxCount,0);assert.equal(store.latestItems(source.id)[0].summary,'price v2');
+ assert.deepEqual([cycles().at(-1).ok,cycles().at(-1).result?.ignored,cycles().at(-1).result?.inserted],[true,1,0]);
+ clock=1800000;items=[...items,{...item,key:'two',title:'New release',url:'https://example.org/two',summary:'facts'}];await run();
+ assert.equal(store.status().inboxCount,1);assert.deepEqual(store.listInbox().map(row=>[row.key,row.type]),[['two','new']]);
+ // 已交付的新条目之后发生变化，同样只推进基线，不再补一条 updated。
+ clock=2400000;items=[...items.slice(0,-1),{...items.at(-1),summary:'facts changed'}];await run();
+ assert.equal(store.status().inboxCount,1);assert.equal(store.latestItems(source.id).find(row=>row.key==='two').summary,'facts changed');
+ assert.equal(cycles().at(-1).result?.ignored,1);
+ // 对照：同一 runner 对未设 deliverUpdates:false 的来源仍正常投递更新（既有 coalesce 用例覆盖）。
+ assert.equal(source.deliverUpdates,false);
+}));
 test('one failing source does not prevent another source baseline',()=>fixture(async({root,store})=>{
  const sources=[high,{...high,id:'other'}];
  const results=await runFeedCycle({root,store,sources,now:()=>600000,fetchSource:async s=>{if(s.id==='test')throw new Error('offline');return {status:200,text:'x'};},parse:()=>[item]});

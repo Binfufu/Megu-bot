@@ -74,7 +74,7 @@ const inboxColumns = 'id, sourceId, sourceName, key, type, title, url, summary, 
 
 /** All methods synchronous; dbPath must be an explicit persistent path.
  * sourceState returns null for unknown ids. status returns counts + all states.
- * applySnapshot returns { baseline, inserted, coalesced, suppressed, count }; invalid samples
+ * applySnapshot returns { baseline, inserted, coalesced, suppressed, ignored, count }; invalid samples
  * throw and change nothing (caller may separately recordFailure). Missing keys never delete.
  * Fingerprint includes title/url/summary/publishedAt/observed (sorted JSON keys).
  * Each post-baseline fingerprint is delivered at most once per source/key EVER.
@@ -105,6 +105,11 @@ const inboxColumns = 'id, sourceId, sourceName, key, type, title, url, summary, 
  * the writes happen inside the SAME BEGIN IMMEDIATE transaction; re-applying an identical
  * snapshot is silent and never spends quota twice. An invalid value throws a TypeError
  * before the transaction and changes nothing. The next Beijing day starts at zero again.
+ *
+ * opts.deliverUpdates (boolean, default true): false advances feed_items/feed_latest for
+ * changed existing items but never emits an inbox row for them; each skipped change counts
+ * once in `ignored`. New keys are still delivered as usual, and a fresh baseline is unchanged.
+ * Used by the OpenRouter source after the 2026-12-22 owner decision to drop price-change intel.
  */
 export function openFeedStore(dbPath) {
   text(dbPath, 'dbPath');
@@ -204,10 +209,11 @@ export function openFeedStore(dbPath) {
       return db.prepare(`SELECT ${inboxColumns} FROM feed_inbox ORDER BY detectedAt ${direction},id ${direction} LIMIT ?`)
         .all(limit).map(r => ({ ...r }));
     },
-    applySnapshot(source, items, { now = Date.now(), etag, lastModified, coalesceMs = 0, maxPerKeyPerDay = 0 } = {}) {
+    applySnapshot(source, items, { now = Date.now(), etag, lastModified, coalesceMs = 0, maxPerKeyPerDay = 0, deliverUpdates = true } = {}) {
       const s = sourceInfo(source); millis(now); duration(coalesceMs, 'coalesceMs');
       // Validated before the transaction: an invalid cap must change nothing at all.
       duration(maxPerKeyPerDay, 'maxPerKeyPerDay');
+      if (typeof deliverUpdates !== 'boolean') throw new TypeError('deliverUpdates must be a boolean');
       etag = validator(etag, 'etag'); lastModified = validator(lastModified, 'lastModified');
       if (!Array.isArray(items) || !items.length) throw new TypeError('empty/invalid snapshot is a source failure, not a baseline');
       const normalized = items.map(normalizeItem);
@@ -217,35 +223,40 @@ export function openFeedStore(dbPath) {
       return transaction(() => {
         ensure.run(s.id, s.name);
         const baseline = !stateQuery.get(s.id).baseline;
-        let inserted = 0, coalesced = 0, suppressed = 0;
+        let inserted = 0, coalesced = 0, suppressed = 0, ignored = 0;
         for (const i of normalized) {
           const old = getItem.get(s.id, i.key);
           if (!baseline && old?.fingerprint !== i.fingerprint) {
-            // That content version already has an inbox row: keep it, never duplicate.
-            const alreadyDelivered = coalesceMs > 0 && inboxFingerprint.get(s.id, i.key, i.fingerprint);
-            if (!alreadyDelivered) {
-              const anchor = coalesceMs > 0 ? inboxWindow.get(s.id, i.key, windowStart, now) : undefined;
-              if (anchor) {
-                // In-place delivery projection: id/detectedAt/type stay as first detected.
-                updateInbox.run(i.fingerprint, i.title, i.url, i.summary, i.publishedAt, anchor.id);
-                coalesced += 1;
-              } else if (maxPerKeyPerDay > 0 && inboxDayCount.get(s.id, i.key, today.start, today.end).n >= maxPerKeyPerDay) {
-                // Over today's cap: drop the message but still advance the baseline below,
-                // so this version is never replayed tomorrow (no next-day flood).
-                suppressed += 1;
-              } else {
-                const id = hash(JSON.stringify([s.id, i.key, i.fingerprint]));
-                const changes = Number(putInbox.run(id, s.id, s.name, i.key, i.fingerprint, old ? 'updated' : 'new', i.title, i.url, i.summary, i.publishedAt, now).changes);
-                if (changes > 0) {
-                  inserted += 1;
+            // 2026-12-22：来源可以只推进基线而不投递更新（OpenRouter 价格/描述变动）。
+            if (!deliverUpdates && old) {
+              ignored += 1;
+            } else {
+              // That content version already has an inbox row: keep it, never duplicate.
+              const alreadyDelivered = coalesceMs > 0 && inboxFingerprint.get(s.id, i.key, i.fingerprint);
+              if (!alreadyDelivered) {
+                const anchor = coalesceMs > 0 ? inboxWindow.get(s.id, i.key, windowStart, now) : undefined;
+                if (anchor) {
+                  // In-place delivery projection: id/detectedAt/type stay as first detected.
+                  updateInbox.run(i.fingerprint, i.title, i.url, i.summary, i.publishedAt, anchor.id);
+                  coalesced += 1;
+                } else if (maxPerKeyPerDay > 0 && inboxDayCount.get(s.id, i.key, today.start, today.end).n >= maxPerKeyPerDay) {
+                  // Over today's cap: drop the message but still advance the baseline below,
+                  // so this version is never replayed tomorrow (no next-day flood).
+                  suppressed += 1;
                 } else {
-                  // 主键冲突 = 这一版内容的稳定 id 已经有一行，只是它的 fingerprint 被窗口内
-                  // 合并改写成别的了。把那一行的投影恢复成这一版（id 重新与内容版本一致），
-                  // 不新增行、不抛错。只在确实同源同 key 时动，防哈希碰撞误伤。
-                  const existing = inboxById.get(id);
-                  if (existing && existing.sourceId === s.id && existing.key === i.key) {
-                    updateInbox.run(i.fingerprint, i.title, i.url, i.summary, i.publishedAt, id);
-                    coalesced += 1;
+                  const id = hash(JSON.stringify([s.id, i.key, i.fingerprint]));
+                  const changes = Number(putInbox.run(id, s.id, s.name, i.key, i.fingerprint, old ? 'updated' : 'new', i.title, i.url, i.summary, i.publishedAt, now).changes);
+                  if (changes > 0) {
+                    inserted += 1;
+                  } else {
+                    // 主键冲突 = 这一版内容的稳定 id 已经有一行，只是它的 fingerprint 被窗口内
+                    // 合并改写成别的了。把那一行的投影恢复成这一版（id 重新与内容版本一致），
+                    // 不新增行、不抛错。只在确实同源同 key 时动，防哈希碰撞误伤。
+                    const existing = inboxById.get(id);
+                    if (existing && existing.sourceId === s.id && existing.key === i.key) {
+                      updateInbox.run(i.fingerprint, i.title, i.url, i.summary, i.publishedAt, id);
+                      coalesced += 1;
+                    }
                   }
                 }
               }
@@ -259,7 +270,7 @@ export function openFeedStore(dbPath) {
         }
         db.prepare(`UPDATE feed_sources SET baseline=1,lastCheckAt=?,lastSuccessAt=?,etag=?,lastModified=?,
           consecutiveFailures=0,error=NULL,retryAt=NULL WHERE sourceId=?`).run(now, now, etag, lastModified, s.id);
-        return { baseline, inserted, coalesced, suppressed, count: normalized.length };
+        return { baseline, inserted, coalesced, suppressed, ignored, count: normalized.length };
       });
     },
     recordFailure(source, { now = Date.now(), error = 'source failure', retryAt = null } = {}) {

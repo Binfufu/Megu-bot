@@ -1074,7 +1074,6 @@ function buildRuntimeConfig({ rootDir, envFile, loadedEnvFile }) {
           qq: asBool('QQBOT_FEED_QQ', false),
           qqC2cTarget: (raw('QQBOT_FEED_QQ_C2C') ?? '').trim(),
           qqIntervalMs: Math.max(5_000, Math.min(3_600_000, asInt('QQBOT_FEED_QQ_INTERVAL_MS', 60_000))),
-          qqPricePct: Math.max(1, Math.min(10_000, asInt('QQBOT_FEED_QQ_PRICE_PCT', 50))),
           qqMaxPerTick: Math.max(1, Math.min(20, asInt('QQBOT_FEED_QQ_MAX_PER_TICK', 3))),
         },
         // 谁能打控制指令(播报等)。留空 = 回落到播报/早安的私聊目标;
@@ -1201,6 +1200,9 @@ function buildRuntimeConfig({ rootDir, envFile, loadedEnvFile }) {
           // **emoji 单发概率**(每轮一次掷骰;1.171.2 / D290,用户拍板走代码档):
           // 命中就在段间插一条 emoji 单发。0 = 关。【暂定】
           emojiChance: asRatio('QQBOT_SPOKEN_EMOJI_CHANCE', 0.12),
+          // **按回复内容选表情**(2026-12-11):迁移入口(QQ 群 @ 答话)走真库 + 语气匹配;
+          // 关掉 = 只发纯文字,**不回退旧随机池**。
+          emojiLibrary: asBool('QQBOT_SPOKEN_EMOJI_LIBRARY', true),
         },
         // 记忆(D39)。**这是"重启不失忆"的关键**:`dsh` 不能恢复既有会话,
         // 每代新会话都从零开始,所以记忆必须由 bridge 自己带上。

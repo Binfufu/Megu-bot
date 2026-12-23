@@ -3,14 +3,16 @@ import { createHash } from 'node:crypto';
 // Approved minimum set only; docs/31 is the source inventory, not a discovery feed.
 // Provisional coalescing window: same source/key changes first detected inside one
 // window update one inbox row in place instead of adding a row per jitter. 60 min is
-// a TENTATIVE default (owner may tune per source); shopping-platform price watchers
-// will reuse this exact `coalesceMs` name and per-source override.
+// a TENTATIVE default (owner may tune per source); other sources may reuse this exact
+// `coalesceMs` name and per-source override.
 const COALESCE_MS = 3_600_000;
 // 主人 2026-11-04 拍板：同一来源同一条目每天最多 10 条入箱消息（按北京时间自然日计数）。
-// 购物平台（淘宝／京东／拼多多）价格盯梢复用同名参数与语义；0 = 不限。
+// 其它来源复用同名参数与语义；0 = 不限。
 const MAX_INBOX_PER_KEY_PER_DAY = 10;
+// 主人 2026-12-22 拍板：取消价格变动情报。OpenRouter 只交付新模型；已有模型的价格/
+// 描述更新只推进基线，不再入箱、推送或展示（历史 updated 行由读取侧隐藏）。
 export const FIXED_FEED_SOURCES = Object.freeze([
-  { id: 'openrouter', name: 'OpenRouter', url: 'https://openrouter.ai/api/v1/models', kind: 'openrouter', frequency: 'high', coalesceMs: COALESCE_MS, maxInboxPerKeyPerDay: MAX_INBOX_PER_KEY_PER_DAY },
+  { id: 'openrouter', name: 'OpenRouter', url: 'https://openrouter.ai/api/v1/models', kind: 'openrouter', frequency: 'high', coalesceMs: COALESCE_MS, maxInboxPerKeyPerDay: MAX_INBOX_PER_KEY_PER_DAY, deliverUpdates: false },
   { id: 'deepseek', name: 'DeepSeek', url: 'https://api-docs.deepseek.com/updates/', kind: 'deepseek', frequency: 'high', coalesceMs: COALESCE_MS, maxInboxPerKeyPerDay: MAX_INBOX_PER_KEY_PER_DAY },
   { id: 'glm', name: 'GLM', url: 'https://docs.bigmodel.cn/cn/update/new-releases.md', kind: 'glm', frequency: 'high', coalesceMs: COALESCE_MS, maxInboxPerKeyPerDay: MAX_INBOX_PER_KEY_PER_DAY },
 ].map(Object.freeze));

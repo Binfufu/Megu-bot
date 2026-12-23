@@ -226,7 +226,7 @@ test('R4:真实中间入站后旧timer不得消费新开口,当前轮到期才�
 
 test('Y6:自发分类只认同一轮真实被叫(addressed),不拿答话排版标志当分类', () => {
   const source = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-  const start = source.indexOf('const answering = addressed || looksAddressedToBot');
+  const start = source.indexOf('const answering = addressed;');
   assert.ok(start > 0, 'Y6:生产自发开口处必须有状态机接线');
   const block = source.slice(start, start + 5200);
   assert.match(block, /noteSpoke\(groupId, \{ selfInitiated: !addressed \}/, 'Y6:自发分类必须用本轮真实被叫判定');
@@ -294,10 +294,11 @@ test('4A:观察期仪器 —— answered→active 转移按 @/普通消息分开
   const callAt = source.indexOf('socialState.noteGroupMessage(message.targetId)');
   assert.ok(callAt > 0, '4A:群消息喂状态机的调用点必须存在');
   const block = source.slice(callAt - 200, callAt + 400);
-  assert.match(block, /const answeredTransition = socialState\.noteGroupMessage/,
+  assert.match(block, /if \(message.isMention && socialState\.noteGroupMessage/,
     '4A:调用点要接住转移返回值(只数 answered→active 的转移,不是每条消息)');
   assert.match(block, /social\.answered\.byMention/, '4A:@ 触发的 answered 要单独计数');
-  assert.match(block, /social\.answered\.byPlain/, '4A:普通消息触发的 answered 要单独计数');
+  assert.match(source, /if \(keyword !== null \|\| addressed\) \{\s*if \(socialState\.noteGroupMessage\(message.targetId\)\) recordMetrics\(\[\{ key: 'social\.answered\.byPlain'/,
+    '只有点名或明确续接导致转移才计普通回应');
 });
 
 export function registerSocialStateTests(register) {

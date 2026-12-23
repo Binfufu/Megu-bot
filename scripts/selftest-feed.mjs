@@ -27,7 +27,7 @@ function fixture(fn) {
 }
 
 test('first nonempty successful sample establishes baseline, never historical inbox', () => fixture(({ store }) => {
-  assert.deepEqual(store.applySnapshot(source, [item(), item('b')], { now: 1, etag: 'v1', lastModified: 'yesterday' }), { baseline: true, inserted: 0, coalesced: 0, suppressed: 0, count: 2 });
+  assert.deepEqual(store.applySnapshot(source, [item(), item('b')], { now: 1, etag: 'v1', lastModified: 'yesterday' }), { baseline: true, inserted: 0, coalesced: 0, suppressed: 0, ignored: 0, count: 2 });
   assert.deepEqual(store.listInbox(), []);
   assert.equal(store.sourceState(source.id).baseline, true);
   assert.equal(store.sourceState(source.id).lastSuccessAt, 1);
@@ -211,11 +211,35 @@ test('fixed sources cap same-key inbox messages at 10 per Beijing day (owner 202
   assert.ok(FIXED_FEED_SOURCES.every(s => s.maxInboxPerKeyPerDay === 10));
 });
 
+test('fixed sources: only OpenRouter opts out of update delivery (price-change intel cancelled 2026-12-22)', () => {
+  const byId = Object.fromEntries(FIXED_FEED_SOURCES.map(s => [s.id, s]));
+  assert.equal(byId.openrouter.deliverUpdates, false);
+  assert.notEqual(byId.deepseek.deliverUpdates, false);
+  assert.notEqual(byId.glm.deliverUpdates, false);
+});
+
 test('observed facts canonicalize object keys; changed fact detected, never exported', () => fixture(({ store }) => {
   store.applySnapshot(source, [item('a', 'Title', { observed: { price: 1, nested: { b: 2, a: 1 } } })]);
   assert.equal(store.applySnapshot(source, [item('a', 'Title', { observed: { nested: { a: 1, b: 2 }, price: 1 } })]).inserted, 0);
   assert.equal(store.applySnapshot(source, [item('a', 'Title', { observed: { price: 2 } })]).inserted, 1);
   assert.equal('observed' in store.listInbox()[0], false);
+}));
+
+test('deliverUpdates:false advances baseline/latest silently; new keys still delivered', () => fixture(({ store }) => {
+  store.applySnapshot(source, [item('a', 'V1')], { now: 1 });
+  const changed = store.applySnapshot(source, [item('a', 'V2')], { now: 2, deliverUpdates: false });
+  assert.deepEqual({ inserted: changed.inserted, coalesced: changed.coalesced, suppressed: changed.suppressed, ignored: changed.ignored },
+    { inserted: 0, coalesced: 0, suppressed: 0, ignored: 1 });
+  assert.equal(store.status().inboxCount, 0);
+  assert.equal(store.latestItems(source.id)[0].title, 'V2');
+  const fresh = store.applySnapshot(source, [item('a', 'V3'), item('b', 'B1')], { now: 3, deliverUpdates: false });
+  assert.deepEqual({ inserted: fresh.inserted, ignored: fresh.ignored }, { inserted: 1, ignored: 1 });
+  assert.deepEqual(store.listInbox().map(r => [r.key, r.type, r.title]), [['b', 'new', 'B1']]);
+  // 被忽略的版本已经推进过基线：之后即使恢复投递，也不会把旧更新补出来。
+  const again = store.applySnapshot(source, [item('a', 'V3'), item('b', 'B1')], { now: 4 });
+  assert.deepEqual({ inserted: again.inserted, ignored: again.ignored }, { inserted: 0, ignored: 0 });
+  assert.throws(() => store.applySnapshot(source, [item('a', 'V4')], { now: 5, deliverUpdates: 'no' }), TypeError);
+  assert.equal(store.latestItems(source.id)[0].title, 'V3');
 }));
 
 test('invalid samples never advance source state, validators or baseline', () => fixture(({ store }) => {
@@ -536,20 +560,24 @@ test('feed-news: read-only projection maps public fields newest-first with limit
   try {
     const latest = reader.latest();
     assert.equal(latest.updatedAt, 9_999_999);
-    assert.deepEqual(latest.items.map((one) => one.detectedAt), [4000, 3000, 2000]);
-    assert.deepEqual(latest.items.map((one) => one.type), ['updated', 'updated', 'new']);
+    // 2026-12-22：OpenRouter 的 updated（这里模拟历史价格变动行）不再展示；GLM 更新保留。
+    assert.deepEqual(latest.items.map((one) => one.detectedAt), [4000, 2000]);
+    assert.deepEqual(latest.items.map((one) => one.type), ['updated', 'new']);
     assert.equal(latest.items[0].sourceName, 'GLM');
     assert.equal(latest.items[0].url, 'https://example.org/g');
-    assert.equal(latest.items[2].url, 'https://example.org/b');
+    assert.equal(latest.items[1].url, 'https://example.org/b');
     // 只给公开字段（不把 fingerprint/source 配置/任何本机信息带出去）。
     assert.deepEqual(Object.keys(latest.items[0]).sort(),
       ['detectedAt', 'id', 'publishedAt', 'source', 'sourceName', 'summary', 'title', 'type', 'url']);
     assert.equal('fingerprint' in latest.items[0], false);
-    // limit 生效，且仍是最新在前。
+    // limit 在过滤之后生效、仍是最新在前：limit=2 必须拿到 2000 的 new，而不是被 3000 的隐藏行占位。
+    const one = createFeedNews({ dbPath, limit: 1, log: () => {} });
+    try { assert.deepEqual(one.latest().items.map((one) => one.detectedAt), [4000]); } finally { one.close(); }
     const two = createFeedNews({ dbPath, limit: 2, log: () => {} });
-    try { assert.deepEqual(two.latest().items.map((one) => one.detectedAt), [4000, 3000]); } finally { two.close(); }
-    // 行数没被 reader 改动（只读）。
+    try { assert.deepEqual(two.latest().items.map((one) => one.detectedAt), [4000, 2000]); } finally { two.close(); }
+    // 行数没被 reader 改动（只读）；被隐藏的价格行仍在库里（历史不删）。
     assert.equal(store.status().inboxCount, 3);
+    assert.ok(store.listInbox().some((row) => row.sourceId === 'openrouter' && row.type === 'updated'));
   } finally { reader.close(); }
   // close 之后就是关掉的 reader：再读返回 null，不抛。
   assert.equal(reader.latest(), null);
@@ -566,9 +594,11 @@ test('feed-news: snippet/row mapping is bounded and drops malformed rows', () =>
     { id: 'cred-url', sourceId: 's', title: 'T', url: 'https://u:p@example.org/', summary: '', detectedAt: 1 },
     { id: 'bad-time', sourceId: 's', title: 'T', url: 'https://example.org/b', summary: '', detectedAt: 'x' },
     { id: '', sourceId: 's', title: 'T', url: 'https://example.org/c', summary: '', detectedAt: 1 },
+    { id: 'price-update', sourceId: 'openrouter', sourceName: 'OpenRouter', type: 'updated', title: 'Repriced', url: 'https://openrouter.ai/x', summary: '', detectedAt: 3 },
+    { id: 'glm-update', sourceId: 'glm', sourceName: 'GLM', type: 'updated', title: 'GLM updated', url: 'https://example.org/glm', summary: '', detectedAt: 4 },
     null,
   ]);
-  assert.equal(rows.length, 1);
+  assert.deepEqual(rows.map((row) => row.id), ['ok', 'glm-update']);
   assert.equal(rows[0].id, 'ok');
   assert.equal(rows[0].summary.length, 180);
   assert.equal(rows[0].publishedAt, null);

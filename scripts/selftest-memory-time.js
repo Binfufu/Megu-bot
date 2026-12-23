@@ -100,6 +100,8 @@ export function registerMemoryTimeTests({ test, assert: _assert }) {
       const request = calls.at(-1).map((m) => String(m.content)).join('\n');
       assert.ok(request.includes(`[${formatDay(T0, { now: NOW })}] OLD_CANARY`), `跨日旧消息要带发生日期: ${request.slice(0, 500)}`);
       assert.ok(request.includes('NEW_CANARY'), '本轮消息照常');
+      assert.ok(request.includes('旧近况只代表当时') && request.includes('上轮 ' + formatStamp(T0, { now: NOW })));
+      assert.ok(!sameDay.includes('旧近况只代表当时'));
       // 原档仍是原文(时间前缀只影响本轮输入,不写回历史)。
       const raw = store.conversationTurns(key).map((row) => row.content).join('\n');
       assert.ok(raw.includes('OLD_CANARY') && !raw.includes(`[${formatDay(T0, { now: NOW })}] OLD_CANARY`), 'append-only 原档不许被改写');

@@ -7,8 +7,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { openFeedStore } from '../src/feed.js';
 import { parseFeedSource } from '../src/feed-sources.js';
 import {
-  parsePricingFromSummary,
-  priceChangePct,
   createFeedPushReader,
   selectPushable,
   formatFeedPush,
@@ -57,7 +55,6 @@ const MODEL_A = Object.freeze({
     overrides: Object.freeze([{ min_prompt_tokens: 272000, prompt: '0.0000002', completion: '0.000002' }]),
   }),
 });
-const A_KEY = MODEL_A.id;
 const BAD_KEY = 'vendor/bad-model';
 
 const TIMES = Object.freeze({
@@ -108,8 +105,8 @@ const GLM_53 = glmDoc('2026-11-04', 'GLM-5.3 上线', 'GLM-5.3 发布。');
 const GLM_54 = glmDoc('2026-11-09', 'GLM-5.4 上线', 'GLM-5.4 发布，推理更强。');
 const GLM_54_UPDATED = glmDoc('2026-11-09', 'GLM-5.4 上线', 'GLM-5.4 发布，推理更强，价格不变。');
 
-// 一个综合场景：基线 → 首次 updated（无前一条 inbox）→ 坏 summary updated → +100% → +10%，
-// 加上 DeepSeek/GLM 的新条目与 GLM 的普通正文更新（updated 保守口径）。
+// 一个综合场景：基线 → OpenRouter 历史 updated（含坏 summary、涨跌）→ DeepSeek/GLM 新条目
+// 与 GLM 的普通正文更新。2026-12-22 起推送只取 new；这些历史 updated 仍留在库里作反例。
 function seedScenario(store) {
   store.applySnapshot(OR_SOURCE, [orEntry(), badItem('broken summary without pricing')], { now: TIMES.baseline });
   store.applySnapshot(DS_SOURCE, dsEntries(DS_V4), { now: TIMES.dsBaseline });
@@ -136,54 +133,9 @@ function openReader(fixture, logs = []) {
   return createFeedPushReader({ dbPath: fixture.dbPath, log: message => logs.push(message) });
 }
 
-// ---- pricing 解析：只认 summary 里那段 API 原始 JSON ----
-
-test('parsePricingFromSummary：真实 OpenRouter summary、嵌套 overrides、数字字符串', () => {
-  const pricing = parsePricingFromSummary(orEntry().summary);
-  assert.ok(pricing);
-  assert.equal(pricing.prompt, 1e-7);
-  assert.equal(pricing.completion, 1e-6);
-  assert.equal(pricing.input_cache_read, 5e-8);
-  assert.equal(pricing.overrides.length, 1); // overrides 原样保留，不展开
-  assert.deepEqual(pricing.overrides[0], { min_prompt_tokens: 272000, prompt: '0.0000002', completion: '0.000002' });
-
-  // 嵌套对象/数组、字符串里的分号、描述里后续的 { } 都不能切坏括号配对。
-  const nested = parsePricingFromSummary('X; OpenRouter API 原始 pricing={"prompt":"1e-7","completion":0.000002,"note":"a;b","unknown":{"a":[1,2]}}; 币种 USD。 描述 {not json}');
-  assert.deepEqual(nested, { prompt: 1e-7, completion: 0.000002 });
-
-  // 非法数字字段忽略；一个可用数字都没有 → null。
-  assert.deepEqual(parsePricingFromSummary('pricing={"prompt":"abc","completion":2,"unknown":"x"}'), { completion: 2 });
-  assert.equal(parsePricingFromSummary('pricing={"prompt":"abc","completion":null,"overrides":[]}'), null);
-  assert.equal(parsePricingFromSummary('pricing={"prompt":Infinity}'), null); // 非标准 JSON → 解析失败
-
-  // 不存在/不是对象/坏 JSON/非字符串 → null。
-  assert.equal(parsePricingFromSummary('no price here'), null);
-  assert.equal(parsePricingFromSummary('pricing=null; 币种 USD。 x'), null);
-  assert.equal(parsePricingFromSummary('pricing=[1,2]; 币种 USD。'), null);
-  assert.equal(parsePricingFromSummary('pricing={oops}; 币种 USD。 x'), null);
-  assert.equal(parsePricingFromSummary(null), null);
-  assert.equal(parsePricingFromSummary(''), null);
-});
-
-test('priceChangePct：核心字段取最大相对变化，涨跌同向，prev=0/缺失跳过', () => {
-  // 百分比是浮点结果，按 1e-9 精度比较（不把 50.000000000000014 当实现错误）。
-  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} !≈ ${expected}`);
-  close(priceChangePct({ prompt: 1e-7, completion: 1e-6 }, { prompt: 2e-7, completion: 1.5e-6 }), 100); // max(100%, 50%)
-  close(priceChangePct({ prompt: 1e-7, completion: 1e-6 }, { prompt: 5e-8, completion: 5e-7 }), 50); // 降价也算 50%
-  close(priceChangePct({ prompt: 0, completion: 1e-6 }, { prompt: 2, completion: 1.5e-6 }), 50); // prompt prev=0 跳过
-  close(priceChangePct({ prompt: 1e-7 }, { prompt: 2e-7, completion: 1 }), 100); // completion 缺失跳过
-  close(priceChangePct({ prompt: '1e-7', input_cache_read: 1e-8 }, { prompt: '2e-7', input_cache_read: 2e-8 }), 100);
-  // 缓存价两版都有时参与，并与核心字段一起取最大值（10% vs 100% → 100%）。
-  close(priceChangePct({ prompt: 1, input_cache_read: 1e-8 }, { prompt: 1.1, input_cache_read: 2e-8 }), 100);
-  // 缓存价只有一边有 → 跳过；核心价没变 → 0%。
-  assert.equal(priceChangePct({ prompt: 1e-7, input_cache_read: 1e-8 }, { prompt: 1e-7 }), 0);
-  assert.equal(priceChangePct({}, {}), null);
-  assert.equal(priceChangePct(null, { prompt: 1 }), null);
-});
-
 // ---- reader：只读取增序 inbox ----
 
-test('reader：pending 升序/cursor/limit、latestDetectedAt、previousFor 时间顺序', () => withSeeded(fixture => {
+test('reader：pending 升序/cursor/limit、latestDetectedAt', () => withSeeded(fixture => {
   const reader = openReader(fixture);
   try {
     assert.equal(reader.latestDetectedAt(), TIMES.glmUpdated);
@@ -202,15 +154,6 @@ test('reader：pending 升序/cursor/limit、latestDetectedAt、previousFor 时�
     assert.throws(() => reader.pending({ cursor: 1.5 }), TypeError);
     assert.throws(() => reader.pending({ limit: 0 }), TypeError);
     assert.throws(() => reader.pending({ limit: 201 }), TypeError);
-
-    // 基线不进行：首次 updated 之前没有 inbox 行 → previousFor = null。
-    assert.equal(reader.previousFor({ sourceId: 'openrouter', key: A_KEY, detectedAt: TIMES.firstUpdated }), null);
-    const beforePrice = reader.previousFor({ sourceId: 'openrouter', key: A_KEY, detectedAt: TIMES.plus100 });
-    assert.equal(beforePrice.detectedAt, TIMES.firstUpdated); // 取到的是更早那条，不是自己
-    assert.equal(parsePricingFromSummary(beforePrice.summary).prompt, 0.00000011);
-    const before10 = reader.previousFor({ sourceId: 'openrouter', key: A_KEY, detectedAt: TIMES.plus10 });
-    assert.equal(before10.detectedAt, TIMES.plus100);
-    assert.equal(reader.previousFor({ sourceId: 'openrouter', key: 'no-such-key', detectedAt: TIMES.plus10 }), null);
   } finally {
     reader.close();
     // 关闭后所有读方法仍是兜底值，不抛（调用方可能在定时器尾声误调）。
@@ -245,7 +188,6 @@ test('reader disabled：缺库/非绝对/空文件/非 feed 库 → null/[]、�
   try {
     assert.equal(emptyTableReader.latestDetectedAt(), null);
     assert.deepEqual(emptyTableReader.pending(), []);
-    assert.equal(emptyTableReader.previousFor({ sourceId: 'openrouter', key: 'k', detectedAt: 1 }), null);
   } finally { emptyTableReader.close(); }
 
   // 不存在的路径。
@@ -254,7 +196,6 @@ test('reader disabled：缺库/非绝对/空文件/非 feed 库 → null/[]、�
   assert.equal(missing.latestDetectedAt(), null);
   assert.deepEqual(missing.pending({ cursor: 0, limit: 5 }), []);
   assert.deepEqual(missing.pending({ cursor: -1 }), []); // disabled 时参数校验也不抛
-  assert.equal(missing.previousFor({ sourceId: 'openrouter', key: 'k', detectedAt: 1 }), null);
   for (let i = 0; i < 5; i++) missing.pending();
   assert.equal(missingLogs.length, 1); // 只 log 一次
   missing.close();
@@ -299,52 +240,21 @@ test('reader disabled：缺库/非绝对/空文件/非 feed 库 → null/[]、�
   assert.equal(noPathLogs.length, 1);
 }));
 
-// ---- 选择：阈值 + 保守口径 + 顺序 ----
+// ---- 选择：只推 new（2026-12-22 取消价格变动情报）----
 
-test('selectPushable：new 全推、OpenRouter 价格达阈值才推、坏 summary/其它 updated 不推、顺序保持', () => withSeeded(fixture => {
+test('selectPushable：只推 new；历史 OpenRouter updated 与其它 updated 一律不推；顺序保持', () => withSeeded(fixture => {
   const reader = openReader(fixture);
-  const previousFor = options => reader.previousFor(options);
   try {
     const rows = reader.pending();
-    assert.ok(rows.some(row => row.detectedAt === TIMES.badUpdated && row.type === 'updated' && row.sourceId === 'openrouter'));
-    assert.ok(rows.some(row => row.detectedAt === TIMES.glmUpdated && row.type === 'updated' && row.sourceId === 'glm'));
-
-    const selected = selectPushable(rows, { pricePct: 50, previousFor });
-    assert.deepEqual(selected.map(item => [item.reason, item.row.detectedAt]), [
-      ['price', TIMES.plus100],
-      ['new', TIMES.dsNew],
-      ['new', TIMES.glmNew],
-    ]); // 2000 首次 updated 无 previous、2700 坏 summary、4000 +10%、6500 非价格 updated 全部不推
-    assert.equal(Math.round(selected[0].changePct), 100);
-    assert.equal(selected[0].row.sourceId, 'openrouter');
-    assert.equal(selected[1].row.sourceId, 'deepseek');
-    assert.equal(selected[2].row.sourceId, 'glm');
-    const previousRow = rows.find(row => row.detectedAt === TIMES.firstUpdated);
-    const currentRow = rows.find(row => row.detectedAt === TIMES.plus100);
-    assert.equal(
-      selected[0].changePct,
-      priceChangePct(parsePricingFromSummary(previousRow.summary), parsePricingFromSummary(currentRow.summary)),
-    );
-
-    // 反证：阈值 50 → 60 时 +100% 仍推；提到 150 时 +100% 不再推；+10% 在任何阈值都不推。
-    assert.deepEqual(selectPushable(rows, { pricePct: 60, previousFor }).map(item => item.row.detectedAt), [TIMES.plus100, TIMES.dsNew, TIMES.glmNew]);
-    assert.deepEqual(selectPushable(rows, { pricePct: 150, previousFor }).map(item => item.row.detectedAt), [TIMES.dsNew, TIMES.glmNew]);
-    assert.ok(selectPushable(rows, { pricePct: 100, previousFor }).some(item => item.row.detectedAt === TIMES.plus100)); // 达阈值边界（>=）
-    assert.ok(selectPushable(rows, { pricePct: 99.9, previousFor }).some(item => item.row.detectedAt === TIMES.plus100)); // 非整数也接受
-    // +10% 只在阈值 ≤10 时推；50/60/150 都不推（默认阈值 50 的实际意义）。
-    assert.ok(selectPushable(rows, { pricePct: 1, previousFor }).some(item => item.row.detectedAt === TIMES.plus10));
-    for (const pricePct of [50, 60, 150]) {
-      assert.ok(!selectPushable(rows, { pricePct, previousFor }).some(item => item.row.detectedAt === TIMES.plus10));
-    }
-
-    // 不传 previousFor → updated 一律不推（保守）。
-    assert.deepEqual(selectPushable(rows).map(item => item.reason), ['new', 'new']);
-
-    // 参数校验。
-    assert.throws(() => selectPushable(rows, { pricePct: 0 }), TypeError);
-    assert.throws(() => selectPushable(rows, { pricePct: 10_001 }), TypeError);
-    assert.throws(() => selectPushable(rows, { pricePct: '50' }), TypeError);
-    assert.throws(() => selectPushable(rows, { pricePct: 50, previousFor: 'nope' }), TypeError);
+    assert.ok(rows.some(row => row.type === 'updated' && row.sourceId === 'openrouter'));
+    assert.ok(rows.some(row => row.type === 'updated' && row.sourceId === 'glm'));
+    const selected = selectPushable(rows);
+    assert.deepEqual(selected.map(item => [item.reason, item.row.sourceId, item.row.detectedAt]), [
+      ['new', 'deepseek', TIMES.dsNew],
+      ['new', 'glm', TIMES.glmNew],
+    ]);
+    assert.ok(selected.every(item => item.row.type === 'new'));
+    assert.deepEqual(selectPushable(rows, { pricePct: 1 }).map(item => item.row.detectedAt), [TIMES.dsNew, TIMES.glmNew]);
     assert.throws(() => selectPushable(null), TypeError);
   } finally { reader.close(); }
 }));
@@ -371,26 +281,27 @@ test('reader 只读反证：reader 打开期间，另一条 readOnly 连接的�
 
 // ---- 排版 ----
 
-test('formatFeedPush：三行形状、价格变体 +100%、长度上限、无控制字符、URL 末尾、幂等', () => withSeeded(fixture => {
+test('formatFeedPush：三行形状、OpenRouter 新条目正文去 pricing、长度上限、无控制字符、URL 末尾、幂等', () => withSeeded(fixture => {
   const reader = openReader(fixture);
   try {
     const rows = reader.pending();
-    const selected = selectPushable(rows, { previousFor: options => reader.previousFor(options) });
-    const price = selected.find(item => item.reason === 'price');
-    const priceText = formatFeedPush(price);
-    const priceLines = priceText.split('\n');
-    assert.equal(priceLines.length, 3);
-    assert.ok(priceLines[0].startsWith('【异界新闻·价格】OpenRouter · '));
-    assert.match(priceLines[0], /（约 \+100%）$/);
-    assert.equal(priceLines[2], price.row.url);
-    assert.ok(priceText.endsWith('\n' + price.row.url));
-    assert.ok(priceText.length <= 300);
-    assert.ok(priceLines[1].length > 10 && priceLines[1].length <= 120);
-    assert.ok(!priceLines[1].includes('pricing='));
-    assert.ok(!priceLines[1].includes('币种'));
-    assert.ok(!priceLines[1].includes('OpenRouter API'));
-    assert.doesNotMatch(priceText.replace(/\n/g, ''), /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u);
-    assert.equal(formatFeedPush(price), priceText); // 重复调用完全一致
+    const selected = selectPushable(rows);
+
+    // OpenRouter 新模型：正文剥掉 pricing JSON/币种释义，不把原始价格块推给私聊。
+    const orRow = { ...orEntry(), sourceId: 'openrouter', sourceName: 'OpenRouter', type: 'new', detectedAt: TIMES.plus100 };
+    const orText = formatFeedPush({ row: orRow, reason: 'new' });
+    const orLines = orText.split('\n');
+    assert.equal(orLines.length, 3);
+    assert.ok(orLines[0].startsWith('【异界新闻】OpenRouter · '));
+    assert.equal(orLines[2], orRow.url);
+    assert.ok(orText.endsWith('\n' + orRow.url));
+    assert.ok(orText.length <= 300);
+    assert.ok(orLines[1].length > 10 && orLines[1].length <= 120);
+    assert.ok(!orLines[1].includes('pricing='));
+    assert.ok(!orLines[1].includes('币种'));
+    assert.ok(!orLines[1].includes('OpenRouter API'));
+    assert.doesNotMatch(orText.replace(/\n/g, ''), /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u);
+    assert.equal(formatFeedPush(orRow), orText); // 直接传行与传 {row} 等价；重复调用完全一致
 
     // new 变体。
     const deepseek = selected.find(item => item.row.sourceId === 'deepseek');
@@ -404,11 +315,6 @@ test('formatFeedPush：三行形状、价格变体 +100%、长度上限、无控
     assert.equal(glmLines.length, 3);
     assert.ok(!glmLines[1].startsWith(glm.row.title));
     assert.equal(glmLines[2], glm.row.url);
-
-    // price 但 changePct=null → 不展示百分比。
-    const bare = formatFeedPush({ row: price.row, reason: 'price', changePct: null });
-    assert.ok(bare.startsWith('【异界新闻·价格】'));
-    assert.ok(!bare.includes('（约'));
 
     // 长标题 + 长正文 + 小 maxChars：总长 ≤ 上限、URL 完整在末尾、截断补 …。
     const longUrl = 'https://example.org/news/feed-push/very-long-item-12345';

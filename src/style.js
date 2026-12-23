@@ -185,6 +185,22 @@ const KAOMOJI_CHARS = /[ω・∀Ддﾟ｀´๑٩۶✧✦◕‿ヽノヾゝゞ�
 /** A parenthesised run at the end of a line, e.g. `(｀・ω・´)`. */
 const TRAILING_KAOMOJI = /[（(][^）)\n]{1,20}[）)][ \t\u3000]*$/;
 
+/** Any parenthesised run (not only a trailing one) — used to spot a kaomoji anywhere. */
+const KAOMOJI_RUN = /[（(][^）)\n]{1,20}[）)]/g;
+
+/**
+ * 正文里有没有颜文字(与 `breakBeforeKaomoji` 同一套判据:括号里含颜文字特征字符)。
+ * 括号里的动作描写(「（把帽檐往下压了压）」)是正文,不算颜文字。
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function containsKaomoji(text) {
+  for (const match of String(text ?? '').matchAll(KAOMOJI_RUN)) {
+    if (KAOMOJI_CHARS.test(match[0])) return true;
+  }
+  return false;
+}
+
 /** Ranges rendered two columns wide, which is what a chat bubble wraps on. */
 const WIDE = /[\u1100-\u115F\u2E80-\u303F\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]/;
 
