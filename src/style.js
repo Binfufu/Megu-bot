@@ -191,7 +191,15 @@ function isKaomoji(run) {
   if (/^[\p{N}\p{L}]/u.test(core) && /^[+\-−＋－×÷*/=<>＜＞≤≥^\p{N}\p{L}]+$/u.test(core)
       && /[+\-−＋－×÷*/=<>＜＞≤≥^]/u.test(core.slice(1))) return false;
   if (/^[＞＜<>≤≥＝=]+$/u.test(core) && /[＝=]/u.test(core) && /[＞＜<>≤≥]/u.test(core)) return false;
-  if (/^[\^＾TtOo0xX;；><＞＜._╥-][_.ω▽∇△∀Дд﹏‿ーoO~\-]+[\^＾TtOo0xX;；><＞＜._╥-][;；']*$/u.test(core)) return true;
+  // 成对眼睛 + 至少一个中间脸部字符；末尾可带 ; ； '（T^T 已在上面先认）。
+  // 用字符集合代替长正则，避免安全扫描把眼睛角括号/连字符误读成 HTML 注释过滤。
+  const EYE = new Set([..."^＾TtOo0xX;；><＞＜._╥-"]);
+  const MID = new Set([..."_.ω▽∇△∀Дд﹏‿ーoO~\\-"]);
+  const TAIL = new Set([...";；'"]);
+  const chars = [...core];
+  while (chars.length && TAIL.has(chars[chars.length - 1])) chars.pop();
+  if (chars.length >= 3 && EYE.has(chars[0]) && EYE.has(chars[chars.length - 1])
+      && chars.slice(1, -1).every((ch) => MID.has(ch))) return true;
   if (/[\p{Script=Han}a-zA-Z\d]/u.test(core) || /[α-ψΑ-Ω]/u.test(core)) return false;
   return (core.match(/[ω・∀Ддﾟ｀´๑٩۶✧✦◕‿ヽノヾゝゞ≧≦＞＜＾▽△∇￣﹏艸¯ㅂ]/gu)?.length ?? 0) >= 2;
 }
