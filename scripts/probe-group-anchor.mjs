@@ -2908,7 +2908,7 @@ if (process.argv[2] === '--child') {
 } else if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   const only = process.argv.includes('--case') ? process.argv[process.argv.indexOf('--case') + 1] : null;
   const names = only ? [only] : Object.keys(CASES);
-  const base = path.resolve('data/index', 'group-anchor-' + new Date().toISOString().replace(/[:.]/g, '-'));
+  const base = path.resolve('data/index/emoji-finish/T07H', 'group-anchor-' + new Date().toISOString().replace(/[:.]/g, '-'));
   let failed = 0;
   const lines = [];
   for (const name of names) {

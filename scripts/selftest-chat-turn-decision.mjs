@@ -32,8 +32,9 @@ import {
   withFacts,
   withStyleNudge,
 } from '../src/style.js';
+import { limitWebChatText, WEB_CHAT_MAX_CHARS } from '../src/webchat.js';
 import { splitSpokenLines } from '../src/mood.js';
-import { SILENT_TOKEN, isSilentReply, looksAddressedToBot } from '../src/group-context.js';
+import { SILENT_TOKEN, isSilentReply, looksAddressedToBot, stripSafetyPlaceholders } from '../src/group-context.js';
 import { decideRecheck, decideSpeakUp } from '../src/social.js';
 import { renderBurst, mergeInstruction } from '../src/burst.js';
 import { sanitizeSessionId } from '../src/runner-contract.js';
@@ -43,10 +44,13 @@ import { wrapInject } from '../src/inject-mark.js';
 import { ENCYCLOPEDIA_NOTE } from '../src/kb.js';
 import { PACK_PARAM_SPECS, validatePackParams } from '../src/pack-params.js';
 import {
-  chooseLibraryEmoji,
+  createRecentLibraryEmoji,
+  decorationStatusSource,
+  decideTurnDecoration,
   emojiLineFor,
-  recentLibraryEmoji,
-  rememberLibraryEmoji,
+  logDecorationStatus,
+  planDisplayDecoration,
+  suppressWrittenDecorations,
 } from '../src/spoken-emoji.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -146,16 +150,19 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     withStyleNudge,
     withFacts,
     withTurnFacts: withFacts,
-    splitSpokenLines,
-    maybeSpokenEmoji: () => null,
-    recentSpokenEmoji: [],
+    splitSpokenLines, limitWebChatText, webChatMaxChars: WEB_CHAT_MAX_CHARS,
+    // T06：状态行回调/落行器（本套件不判状态行内容；另有 observability 套件与真入口探针）。
+    reportEmojiOutcome: () => {},
+    decorationStatusSource,
+    logDecorationStatus,
     // 「按回复内容选表情」(2026-12-11):**真模块**进沙箱;本套件不建库 ⇒ 生效快照为 null
     // ⇒ 迁移入口安静地不插装饰(不回退旧池),于是本套件原有的 payload 判据一个字不变。
     emojiLibraryStore: { effective: () => null },
-    chooseLibraryEmoji,
+    emojiLedger: createRecentLibraryEmoji(),
+    decideTurnDecoration,
     emojiLineFor,
-    recentLibraryEmoji,
-    rememberLibraryEmoji,
+    planDisplayDecoration,
+    suppressWrittenDecorations,
     renderBurst,
     mergeInstruction,
     isSilentReply,
@@ -183,7 +190,6 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     socialRecheckSkips: new Map(),
     retreatLoggedSince: new Map(),
     lastInteractionAt: new Map(),
-    turnStatDeltas: [],
     lastHumanAtAll: 0,
     pendingCompany: null,
     pendingStory: null,
@@ -332,6 +338,7 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
       isWindowOpen: () => true,
       shouldSelfReply: () => true,
       stats: () => ({ buffered: 3, pending: 3, lastReplyAt: null }),
+      safetyText: () => 'GROUP-SAFETY-FP',
       render: () => {
         groupRenderCalls.push(Date.now());
         return 'GROUP-BACKGROUND-FP';
@@ -348,6 +355,7 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     isExplosionFinisher: () => false,
     narrateExplosion: async () => {},
     matchesKeywords: () => null,
+    stripSafetyPlaceholders,
     scheduleGroupReply: () => {},
     maybeInteractionReply: async () => false,
     isMergeable: () => false,
@@ -549,6 +557,16 @@ function sentText(harness) {
 // 1) 决策对象本身:冻结、分槽、结构只标记保真、knowledge 单一 authority
 // ---------------------------------------------------------------------------
 function testDecisionContract() {
+  const neutral = turnPolicyFor('在吗');
+  const evidenceFor = (extra) => turnPolicy.createTurnDecision({ content: '在吗' }, {
+    seriousPolicy: neutral, ...extra,
+  }).sceneEvidence;
+  assert.equal(evidenceFor({}).grief, 'clear', '省略装饰检测保持原调用语义');
+  assert.equal(evidenceFor({ decorationSerious: null }).grief, 'unknown', '空依据不能借用合成请求');
+  const hit = turnPolicyFor('我住院了', { enabled: false });
+  assert.equal(evidenceFor({ decorationSerious: hit.serious }).grief, 'hit');
+  assert.equal(evidenceFor({ seriousPolicy: hit, decorationSerious: neutral.serious }).grief, 'hit',
+    '显式安全依据不得覆盖当前请求已知的严重命中');
   const task = turnPolicy.createTurnDecision(
     { content: '帮我分析线程池死锁，给复现和修复步骤', senderId: 'u1', messageId: 'm1', mentions: [{ id: 'other', username: 'someone', bot: false }] },
     { conversation: 'c1', instance: 'bot' },
@@ -971,6 +989,15 @@ async function testWebEntryConsumesDecision() {
   assert.equal(chat.segments.length > 1, true, 'chat 决策:网页 segments 按口语分条');
   assert.equal(chat.segments.join('\n').includes('第一句'), true);
 
+  const long = createHarness();
+  long.setReply('字'.repeat(499) + '👩‍💻');
+  const clipped = await long.runWebChatTurn({
+    scene: 'web', targetId: 'player-3', senderId: 'web:3', messageId: 'web-3',
+    content: `${USER('web-task')} 帮我把这段代码解释清楚并给出修复步骤`, images: [],
+  });
+  assert.equal(clipped.text, '字'.repeat(499));
+  assert.deepEqual(Array.from(clipped.segments), [clipped.text]);
+
   // 在途隔离(网页 segments):A 在 longTermNote 挂起时 B 推进到 task,释放后 A 的
   // segments 仍必须按 A 自己的 chat 决策(不许用 B 的 task 重判)。
   const harness3 = createHarness();
@@ -1055,6 +1082,7 @@ async function testGroupSelfReflexDoesNotInherit() {
   await backgroundHarness.maybeGroupReply('group-1');
   assert.equal(backgroundHarness.decisions.at(-1).mode, 'chat', '未被叫的群背景不授予任务口径');
   assert.equal(backgroundHarness.decisions.at(-1).slots.currentRequest, '', '群背景不冒充当前请求');
+  assert.equal(backgroundHarness.decisions.at(-1).sceneEvidence.grief, 'clear', '纯自发只用冻结的真实背景');
   assert.doesNotMatch(promptOf(backgroundHarness.runnerCalls.at(-1)), /本轮口径/);
 
   // 戳一戳:不继承用户任务。
@@ -1071,6 +1099,7 @@ async function testGroupSelfReflexDoesNotInherit() {
   assert.equal(poked, true, '戳一戳要反应');
   assert.doesNotMatch(promptOf(pokeHarness.runnerCalls.at(-1)), /本轮口径/, '戳一戳反射轮不许继承任务');
   assert.equal(pokeHarness.decisions.length, 1, '戳一戳一轮只构造一次决策');
+  assert.equal(pokeHarness.decisions[0].sceneEvidence.grief, 'unknown', '合成戳一戳提示不能放行装饰');
 }
 
 // ---------------------------------------------------------------------------
@@ -1078,18 +1107,24 @@ async function testGroupSelfReflexDoesNotInherit() {
 // ---------------------------------------------------------------------------
 async function testNegativeControlDecisionNotConsumed() {
   const source = readIndex();
-  // 只撤**生产源码**里两处"消费入口决策"的接线(内存里改,不落盘):
-  //   ① 答话的 turnNotes 不再拿入口决策;② 答话的 plan 不再读决策保真开关。
-  const mutatedTurnNotes = source
-    .replace(
-      '        backgroundImages: turnHasBackgroundImages,\n        // **F2**:入口那份冻结决策;turnNotes 只消费,不再自己判 mode。\n        decision: turnDecision,',
-      '        backgroundImages: turnHasBackgroundImages,',
-    )
-    .replace(
-      "const replyLines = planSpokenLines(body, mood, { label: '答话', decision: turnDecision });",
-      "const replyLines = planSpokenLines(body, mood, { label: '答话' });",
-    );
-  assert.notEqual(mutatedTurnNotes, source, '反证注入点必须真的存在');
+  // 两个注入点单独验命中，避免 turnNotes 替换成功掩盖多行 plan 调用已变化。
+  const mutatedTurnNotes = source.replace(
+    '        backgroundImages: turnHasBackgroundImages,\n        // **F2**:入口那份冻结决策;turnNotes 只消费,不再自己判 mode。\n        decision: turnDecision,',
+    '        backgroundImages: turnHasBackgroundImages,',
+  );
+  assert.notEqual(mutatedTurnNotes, source, 'turnNotes 注入点必须存在');
+  const mutatedPlan = source.replace(
+    /(planSpokenLines\(body, mood, \{\s*label: '答话',)\s*decision: turnDecision,/,
+    '$1',
+  );
+  assert.notEqual(mutatedPlan, source, '答话 plan 注入点必须存在');
+  const planHarness = createHarness({ source: mutatedPlan });
+  planHarness.setReply('第一步。第二步。第三步。');
+  await planHarness.handleMessage(c2cMessage({
+    id: 'neg-plan', sender: 'speaker-1', target: 'room-neg-plan', content: '帮我列出修复步骤',
+  }));
+  assert.match(promptOf(planHarness.runnerCalls.at(-1)), /本轮口径/, '仅撤规划时仍有任务提示');
+  assert.ok(planHarness.apiSent.length > 1, '撤掉入口决策后任务保真交付必须退化为分条');
 
   const harness = createHarness({ source: mutatedTurnNotes });
   harness.setReplyFor('USER-FP:neg-p', `${PERSONA('neg-p')}\n步骤：检查。\n步骤：修复。`);

@@ -180,23 +180,44 @@ export function rememberNudges(recent, picked, limit = 4) {
   return [...recent, ...picked].slice(-limit);
 }
 
-/** Characters that only ever show up in a kaomoji, never in spoken prose. */
-const KAOMOJI_CHARS = /[ω・∀Ддﾟ｀´๑٩۶✧✦◕‿ヽノヾゝゞ≧≦＞＜＾▽△∇￣﹏艸¯]/;
+// 须有成对的眼睛或明确的脸部结构。单个 ω、比较号和动作描写都不是脸。
+function isKaomoji(run) {
+  const core = run.slice(1, -1).replace(/\s+/gu, '');
+  // 明确的脸部结构先认（T^T 不是字母异或式）。
+  if (/^[TＴ][\^＾][TＴ]$/u.test(core)) return true;
+  // 数值、比较式和运算式优先。零、小数点或变量不能单凭位置充当五官。
+  if (/^[.。…_-]+$/u.test(core)
+      || /^[+\-−＋－]?[\p{N}]+(?:[.,．，][\p{N}]+)*%?$/u.test(core)) return false;
+  if (/^[\p{N}\p{L}]/u.test(core) && /^[+\-−＋－×÷*/=<>＜＞≤≥^\p{N}\p{L}]+$/u.test(core)
+      && /[+\-−＋－×÷*/=<>＜＞≤≥^]/u.test(core.slice(1))) return false;
+  if (/^[＞＜<>≤≥＝=]+$/u.test(core) && /[＝=]/u.test(core) && /[＞＜<>≤≥]/u.test(core)) return false;
+  // 成对眼睛 + 至少一个中间脸部字符；末尾可带 ; ； '（T^T 已在上面先认）。
+  // 用字符集合代替长正则，避免安全扫描把眼睛角括号/连字符误读成 HTML 注释过滤。
+  const EYE = new Set([..."^＾TtOo0xX;；><＞＜._╥-"]);
+  const MID = new Set([..."_.ω▽∇△∀Дд﹏‿ーoO~\\-"]);
+  const TAIL = new Set([...";；'"]);
+  const chars = [...core];
+  while (chars.length && TAIL.has(chars[chars.length - 1])) chars.pop();
+  if (chars.length >= 3 && EYE.has(chars[0]) && EYE.has(chars[chars.length - 1])
+      && chars.slice(1, -1).every((ch) => MID.has(ch))) return true;
+  if (/[\p{Script=Han}a-zA-Z\d]/u.test(core) || /[α-ψΑ-Ω]/u.test(core)) return false;
+  return (core.match(/[ω・∀Ддﾟ｀´๑٩۶✧✦◕‿ヽノヾゝゞ≧≦＞＜＾▽△∇￣﹏艸¯ㅂ]/gu)?.length ?? 0) >= 2;
+}
 /** A parenthesised run at the end of a line, e.g. `(｀・ω・´)`. */
-const TRAILING_KAOMOJI = /[（(][^）)\n]{1,20}[）)][ \t\u3000]*$/;
+const TRAILING_KAOMOJI = /[（(][^（(）)\n]{1,20}[）)][ \t\u3000]*$/;
 
 /** Any parenthesised run (not only a trailing one) — used to spot a kaomoji anywhere. */
-const KAOMOJI_RUN = /[（(][^）)\n]{1,20}[）)]/g;
+const KAOMOJI_RUN = /[（(][^（(）)\n]{1,20}[）)]/g;
 
 /**
- * 正文里有没有颜文字(与 `breakBeforeKaomoji` 同一套判据:括号里含颜文字特征字符)。
+ * 正文里有没有颜文字(与 `breakBeforeKaomoji` 同一套判据:括号中有脸部结构)。
  * 括号里的动作描写(「（把帽檐往下压了压）」)是正文,不算颜文字。
  * @param {string} text
  * @returns {boolean}
  */
 export function containsKaomoji(text) {
   for (const match of String(text ?? '').matchAll(KAOMOJI_RUN)) {
-    if (KAOMOJI_CHARS.test(match[0])) return true;
+    if (isKaomoji(match[0])) return true;
   }
   return false;
 }
@@ -235,7 +256,7 @@ export function breakBeforeKaomoji(text, { maxWidth = 32 } = {}) {
       if (!match) return line;
       const kaomoji = match[0].trim();
       // A parenthesised action like `（把帽檐往下压了压）` is prose, not a face.
-      if (!KAOMOJI_CHARS.test(kaomoji)) return line;
+      if (!isKaomoji(kaomoji)) return line;
       const before = line.slice(0, match.index).replace(/[ \t\u3000]+$/, '');
       if (before === '') return line;
       if (displayWidth(before) + displayWidth(kaomoji) <= maxWidth) return line;

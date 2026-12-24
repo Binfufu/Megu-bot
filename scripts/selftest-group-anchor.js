@@ -2333,7 +2333,7 @@ const PROBE_CASES = [
   // floor 系列已随 TURN_CASES 注册。
 ];
 assert.equal(new Set(PROBE_CASES).size, PROBE_CASES.length, '端到端探针不得重复注册');
-const PROBE_ROOT = path.resolve('data/index');
+const PROBE_ROOT = path.resolve('data/index/emoji-finish/T07H');
 const probeTitle = (name) => `端到端探针:${name}`;
 
 async function runProbe(root, name, output) {

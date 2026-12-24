@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * **「按回复内容选表情」端到端探针**(2026-12-11,第一版验收门)。
+ * **「按回复内容选表情」端到端探针**(群 @、私聊直答、合并和短答续接)。
  *
  * 形状照 `scripts/probe-group-anchor.mjs`:子进程跑**真实 `main()`**,只把 QQ 传输/令牌与
  * 模型换成夹具;断言落在**最终出站 payload** 上(逐条 `content` / `msgId` / `msgSeq`),
@@ -15,16 +15,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { splitSpokenLines } from '../src/mood.js';
+import { syncBuiltinESMExports } from 'node:module';
 
 const SELF = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(SELF), '..');
 const MODEL_URL = 'https://invalid.test/v1/chat/completions';
-const DEFAULT_GROUP = 'g-emoji-probe';
-
-/** 正文里出现任何 RGI emoji 就算"带了表情"。 */
-const HAS_EMOJI = /\p{RGI_Emoji}/v;
-
 const blocksOf = (content) => (Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }]);
 const textOf = (content) => blocksOf(content).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
 const lastUserText = (body) => {
@@ -33,7 +28,7 @@ const lastUserText = (body) => {
   return '';
 };
 
-/** 合成回复(全部【暂定】语气的对照样本;不含任何 emoji / 颜文字 / 代码 / 链接)。 */
+/** 合成回复。 */
 const REPLY = {
   plain: '今天天气不错，我们去操场走走吧。',
   joy: '笑死，这也太逗了。第二句在这里。',
@@ -43,24 +38,6 @@ const REPLY = {
   own: '笑死，这也太逗了 😂。',
   kao: '笑死，这也太逗了 (￣ω￣;)。',
 };
-
-/** marker → 这一轮模型回什么(task/knowledge/严肃三轮的正文同样带 joy 语气,专测闸门)。 */
-const REPLY_BY_MARKER = Object.freeze({
-  plain: REPLY.plain,
-  joy: REPLY.joy,
-  amb: REPLY.amb,
-  code: REPLY.code,
-  url: REPLY.url,
-  own: REPLY.own,
-  kao: REPLY.kao,
-  task: REPLY.joy,
-  know: REPLY.joy,
-  serious: REPLY.joy,
-});
-
-/** 整条只由 emoji(与空白)组成 = "单独一条 emoji 泡"。 */
-const isStandaloneEmoji = (content) => HAS_EMOJI.test(content)
-  && String(content).replace(/\p{RGI_Emoji}/gv, '').trim() === '';
 
 /** 覆盖文档:只留一条 sadness 候选(用于"语气与候选不匹配")。 */
 const SADNESS_ONLY_OVERRIDE = {
@@ -111,163 +88,75 @@ const TOPIC_BOUND_ONLY_OVERRIDE = {
   order: [],
 };
 
+// 每项给出输入、模拟模型实际返回和独立的出站预期。未写 suffix 表示不追加。
+const only = (library, reason) => ({ library, turns: [{ reason }] });
+const OVERRIDE = { ...TOPIC_BOUND_ONLY_OVERRIDE, added: [{
+  ...TOPIC_BOUND_ONLY_OVERRIDE.added[0], usages: SADNESS_ONLY_OVERRIDE.added[0].usages,
+}] };
 const CASES = {
-  /** 默认库:无语气词 / 歧义 / 正文已带代码·链接·emoji·颜文字 / task / knowledge / 严肃 / 正例。 */
-  'default-library': {
-    env: {},
-    async run(ctx) {
-      const { turn, check } = ctx;
-      check('默认库已加载且有 joy 候选(非空过前提)', ctx.libraryLoaded === true && ctx.joyGlyphs.length > 0,
-        `joy=${JSON.stringify(ctx.joyGlyphs)}`);
-      // ① 正文没有任何语气词 ⇒ 0 枚(旧实现会随机发,这一条必须红)
-      const plain = await turn({ group: 'g-plain', user: '今天有什么安排 [[CASE:plain]]', reply: REPLY.plain });
-      check('无语气词 ⇒ 0 枚', plain.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(plain.map((row) => row.content))}`);
-      // ② 命中两个不同 affect ⇒ 0 枚
-      const amb = await turn({ group: 'g-amb', user: '你觉得呢 [[CASE:amb]]', reply: REPLY.amb });
-      check('命中两个不同 affect ⇒ 0 枚', amb.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(amb.map((row) => row.content))}`);
-      // ③ 正文含围栏代码块 ⇒ 0 枚
-      const code = await turn({ group: 'g-code', user: '看看这个 [[CASE:code]]', reply: REPLY.code });
-      check('正文含代码块 ⇒ 0 枚', code.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(code.map((row) => row.content))}`);
-      // ④ 正文含 URL ⇒ 0 枚
-      const url = await turn({ group: 'g-url', user: '这个链接呢 [[CASE:url]]', reply: REPLY.url });
-      check('正文含 URL ⇒ 0 枚', url.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(url.map((row) => row.content))}`);
-      // ⑤ 正文自带 emoji ⇒ 不叠加(只允许正文原本那一枚)
-      const own = await turn({ group: 'g-own', user: '哈哈你看 [[CASE:own]]', reply: REPLY.own });
-      const ownEmoji = own.flatMap((row) => [...row.content.matchAll(/\p{RGI_Emoji}/gv)].map((m) => m[0]));
-      check('正文自带 emoji ⇒ 不叠加(仍只有正文那一枚)', ownEmoji.length === 1 && ownEmoji[0] === '😂',
-        `sent=${JSON.stringify(own.map((row) => row.content))}`);
-      // ⑥ 正文自带颜文字 ⇒ 0 枚
-      const kao = await turn({ group: 'g-kao', user: '这个表情 [[CASE:kao]]', reply: REPLY.kao });
-      check('正文自带颜文字 ⇒ 0 枚', kao.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(kao.map((row) => row.content))}`);
-      // ⑦ task 轮 ⇒ 0 枚(allowEmoji=false + mode≠chat)
-      const task = await turn({ group: 'g-task', user: '帮我排查一下这个报错 [[CASE:task]]', reply: REPLY.joy });
-      check('task 轮 ⇒ 0 枚', task.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(task.map((row) => row.content))}`);
-      // ⑧ knowledge 轮 ⇒ 0 枚
-      const know = await turn({ group: 'g-know', user: '解释一下光合作用的原理 [[CASE:know]]', reply: REPLY.joy });
-      check('knowledge 轮 ⇒ 0 枚', know.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(know.map((row) => row.content))}`);
-      // ⑨ 严肃轮(noteGates.includeMoodLength=false)⇒ 0 枚
-      const serious = await turn({ group: 'g-serious', user: '我奶奶住院了 [[CASE:serious]]', reply: REPLY.joy });
-      check('严肃轮 ⇒ 0 枚', serious.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(serious.map((row) => row.content))}`);
-      // ⑩ 正例:joy 语气 + 库里有 joy 候选 ⇒ 恰好 1 枚,贴在最后一条分句末尾
-      const joy = await turn({ group: 'g-joy', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      const expected = ctx.expectedLines(REPLY.joy);
-      const joyRows = joy.filter((row) => HAS_EMOJI.test(row.content));
-      check('正例:恰好 1 枚', joyRows.length === 1,
-        `sent=${JSON.stringify(joy.map((row) => row.content))}`);
-      check('正例:不新增消息(条数 = 分句条数)', joy.length === expected.length,
-        `sent=${joy.length} expected=${expected.length} ${JSON.stringify(joy.map((row) => row.content))}`);
-      const last = joy[joy.length - 1];
-      check('正例:贴在最后一条分句末尾',
-        joyRows.length === 1 && joyRows[0] === last && ctx.joyGlyphs.length > 0
-        && last.content === `${expected[expected.length - 1]}${ctx.joyGlyphs[0]}`,
-        `last=${JSON.stringify(last?.content)} expected=${JSON.stringify(expected[expected.length - 1])} joy=${JSON.stringify(ctx.joyGlyphs)}`);
-      check('正例:没有任何一条是"单独一枚 emoji"', joy.every((row) => !isStandaloneEmoji(row.content)),
-        `sent=${JSON.stringify(joy.map((row) => row.content))}`);
-      check('正例:msg_seq 连续且不新增消息', joy.every((row, i) => row.msgId !== null && Number(row.msgSeq) === i + 1),
-        `sent=${JSON.stringify(joy.map((row) => ({ msgSeq: row.msgSeq, msgId: row.msgId })))}`);
-    },
-  },
-
-  /** 语气与候选 affect 不匹配 ⇒ 0 枚(库里只有 sadness 候选,正文是 joy)。 */
-  'affect-mismatch': {
-    env: {},
-    library: SADNESS_ONLY_OVERRIDE,
-    async run(ctx) {
-      // 非空过前提:覆盖文件真的生效、候选真的只有 sadness 那一条。
-      ctx.check('覆盖文件真的加载了(不是被拒后空过)', ctx.libraryLoaded === true, `candidates=${JSON.stringify(ctx.candidates)}`);
-      ctx.check('候选只有 sadness 一条',
-        ctx.candidates.length === 1 && ctx.candidates[0].affect === 'sadness',
-        `candidates=${JSON.stringify(ctx.candidates)}`);
-      const rows = await ctx.turn({ group: 'g-mismatch', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      ctx.check('joy 语气 + 只有 sadness 候选 ⇒ 0 枚', rows.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(rows.map((row) => row.content))}`);
-    },
-  },
-
-  /** 候选只剩 topic-bound 条目 ⇒ 0 枚。 */
-  'topic-bound-only': {
-    env: {},
-    library: TOPIC_BOUND_ONLY_OVERRIDE,
-    async run(ctx) {
-      ctx.check('覆盖文件真的加载了(不是被拒后空过)', ctx.libraryLoaded === true, `candidates=${JSON.stringify(ctx.candidates)}`);
-      ctx.check('🛫 只有 topic-bound 用法 ⇒ 按规格它不是候选', ctx.candidates.length === 0,
-        `candidates=${JSON.stringify(ctx.candidates)}`);
-      const rows = await ctx.turn({ group: 'g-topic', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      ctx.check('候选只剩 topic-bound ⇒ 0 枚', rows.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(rows.map((row) => row.content))}`);
-    },
-  },
-
-  /** 库未加载(覆盖文件非法)⇒ 0 枚,且不回退旧池。 */
-  'library-unloaded': {
-    env: {},
-    rawLibrary: '{ 这不是合法 JSON',
-    async run(ctx) {
-      ctx.check('库确实没加载(坏覆盖文件)', ctx.libraryLoaded === false, `candidates=${JSON.stringify(ctx.candidates)}`);
-      const rows = await ctx.turn({ group: 'g-unloaded', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      ctx.check('库未加载 ⇒ 0 枚(不回退旧池)', rows.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(rows.map((row) => row.content))}`);
-    },
-  },
-
-  /** 显式关掉 QQBOT_SPOKEN_EMOJI_LIBRARY ⇒ 0 枚,且不回退旧池。 */
-  'library-off': {
-    env: { QQBOT_SPOKEN_EMOJI_LIBRARY: '0' },
-    async run(ctx) {
-      const rows = await ctx.turn({ group: 'g-off', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      ctx.check('QQBOT_SPOKEN_EMOJI_LIBRARY=0 ⇒ 0 枚(不回退旧池)',
-        rows.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(rows.map((row) => row.content))}`);
-    },
-  },
-
-  /** 含 emoji 那一条发送失败 ⇒ 不记账;同一会话下一轮仍选同一枚。 */
-  'send-failure-no-ledger': {
-    env: {},
-    failEmojiOnce: true,
-    async run(ctx) {
-      const first = await ctx.turn({ group: 'g-ledger', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      const attempted = ctx.failedAttempts;
-      ctx.check('第 1 轮:带 emoji 那条确实没发出去', attempted.length === 1,
-        `attempted=${JSON.stringify(attempted)}`);
-      ctx.check('第 1 轮:其余分句照发', first.length > 0 && first.every((row) => !HAS_EMOJI.test(row.content)),
-        `sent=${JSON.stringify(first.map((row) => row.content))}`);
-      const second = await ctx.turn({ group: 'g-ledger', user: '哈哈哈哈 [[CASE:joy]]', reply: REPLY.joy });
-      const secondEmoji = second.flatMap((row) => [...row.content.matchAll(/\p{RGI_Emoji}/gv)].map((m) => m[0]));
-      const firstEmoji = attempted.flatMap((row) => [...row.content.matchAll(/\p{RGI_Emoji}/gv)].map((m) => m[0]));
-      ctx.check('第 2 轮:没有因"上次没发出去"被误判为已用过(选同一枚)',
-        secondEmoji.length === 1 && firstEmoji.length === 1 && secondEmoji[0] === firstEmoji[0],
-        `first=${JSON.stringify(firstEmoji)} second=${JSON.stringify(secondEmoji)}`);
-    },
-  },
-
-  /** 未迁移入口(私聊合并)仍走旧随机:单独一条 emoji 泡照旧。 */
-  'legacy-entry-burst': {
-    env: { QQBOT_C2C_DEBOUNCE_MS: '50' },
-    async run(ctx) {
-      const rows = await ctx.turn({
-        scene: 'c2c', group: 'c-private', user: '在吗 [[CASE:joy]]', reply: REPLY.joy, isMention: false,
-      });
-      ctx.check('未迁移入口仍插"单独一条 emoji 泡"(旧语义一字不变)',
-        rows.some((row) => isStandaloneEmoji(row.content)),
-        `sent=${JSON.stringify(rows.map((row) => row.content))}`);
-    },
-  },
+  'default-library': { turns: [
+    { reply: REPLY.plain, reason: 'tone_none' }, { reply: REPLY.amb, reason: 'tone_ambiguous' },
+    { reply: REPLY.code, reason: 'body_blocked' }, { reply: REPLY.url, reason: 'body_blocked' },
+    // T05:模型自写句尾 Emoji 走同一准入；本库 joy 候选齐全、概率 1，😂 获准保留（占槽不追加）。
+    // 未获准颜文字（本场景 mood 关闭）从展示层移除且不补抽。
+    { reply: REPLY.own, emoji: 1, reason: 'written_emoji_admitted' },
+    { reply: REPLY.kao, kaomoji: 0, reason: 'written_kaomoji_removed' },
+    { input: '帮我分析线程池死锁，给复现和修复步骤', preserve: true },
+    { input: '有什么区别', preserve: true },
+    { input: '看 https://example.invalid/x 这个', preserve: true },
+    { input: '我住院了', reason: 'serious_hit' }, { reply: '气死了。', reason: 'scene_unknown' },
+    { reply: '笑死' + '哈'.repeat(58), reason: 'length_limit' },
+    { roll: 0.2, reason: 'chance_missed' },
+    // T05：turn-4 获准的自写 😂 也计入 recent；turn-13 取首个未用 joy[0]，turn-14 因而取 joy[2]。
+    { suffix: 0 }, { suffix: 2 }, { target: 'other', suffix: 0 },
+  ] },
+  'guard-off': { env: { QQBOT_SERIOUS_GUARD: '0' }, turns: [{ input: '我住院了', reason: 'serious_hit' }] },
+  'affect-mismatch': { library: SADNESS_ONLY_OVERRIDE, turns: [
+    { reason: 'affect_mismatch' }, { reply: '难过了。', suffix: '😢' },
+  ] },
+  'topic-bound-only': only(TOPIC_BOUND_ONLY_OVERRIDE, 'topic_required'),
+  'override-positive': { library: OVERRIDE, turns: [{ suffix: '🛫' }] },
+  'library-empty': only({ ...OVERRIDE, added: [] }, 'candidate_empty'),
+  'library-unloaded': { rawLibrary: '{', turns: [{ reason: 'library_unavailable' }] },
+  'library-off': { env: { QQBOT_SPOKEN_EMOJI_LIBRARY: '0' }, turns: [
+    { reason: 'library_off' }, { direct: true, reason: 'library_off' },
+  ] },
+  'send-failure-no-ledger': { turns: [{ fail: true, suffix: 0 }, { suffix: 0 }, { suffix: 1 }] },
+  'reply-tail': { env: { QQBOT_C2C_DEBOUNCE_MS: '65' }, turns: [
+    { truncated: true, suffix: 0 },
+    { truncated: true, reply: REPLY.plain, reason: 'tone_none' },
+    { truncated: true, direct: true, burst: 2, suffix: 0 },
+    { direct: true, burst: 1, suffix: 1 },
+  ] },
+  'reply-stats': { env: { QQBOT_STATS: 'true' }, turns: [
+    { input: '给你一瓶蓝药', potion: true, suffix: 0 },
+    { input: '再给你一瓶蓝药', potion: true, truncated: true, suffix: 1 },
+    { suffix: 2 },
+  ] },
+  'private-direct': { turns: [
+    { direct: true, suffix: 0 }, { direct: true, suffix: 1 },
+    { direct: true, reset: true }, { direct: true, suffix: 0 },
+  ] },
+  'private-burst': { defaultWindow: true, turns: [
+    { direct: true, burst: 1, suffix: 0 }, { direct: true, burst: 2, suffix: 1 },
+    { direct: true, face: true, suffix: 2 }, { direct: true, reset: true },
+  ] },
+  'burst-failure': { env: { QQBOT_C2C_DEBOUNCE_MS: '65' }, turns: [
+    { direct: true, burst: 1, fail: true, suffix: 0 },
+    { direct: true, burst: 1, mention: false, suffix: 0 },
+    { direct: true, burst: 2, first: '我住院了', reason: 'serious_hit' },
+  ] },
+  'group-clock': { turns: [
+    { reply: '好耶。你几点到？', suffix: 0 },
+    // T04：群聊续接（follow）已迁到真库准入；短答没有语气词时固定记录 tone_none，不再走旧池。
+    // 续接行为仍逐项断言：自发入口交付、短答原文、主动消息不带 msg_id/msg_seq、零装饰。
+    { follow: '六点', reply: '收到。', reason: 'tone_none' },
+    { follow: '哦不对，七点', reply: '时间改好了。', reason: 'tone_none' },
+  ] },
 };
-
-let currentRequests = [];
 
 async function child(dir, caseName) {
   const spec = CASES[caseName];
-  if (!spec) throw new Error(`未知用例: ${caseName}`);
   for (const key of Object.keys(process.env)) if (/^(QQ_|QQBOT_|DSH_)/.test(key)) delete process.env[key];
   const envFile = path.join(dir, 'bots', 'isolated-emoji-probe', '.env');
   fs.mkdirSync(path.dirname(envFile), { recursive: true });
@@ -296,186 +185,320 @@ async function child(dir, caseName) {
     ...(spec.env ?? {}),
   });
 
-  if (spec.library) {
-    fs.mkdirSync(path.join(dir), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'emoji-library.json'), `${JSON.stringify(spec.library, null, 2)}\n`, 'utf8');
-  }
-  if (spec.rawLibrary) {
-    fs.mkdirSync(path.join(dir), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'emoji-library.json'), spec.rawLibrary, 'utf8');
+  if (spec.defaultWindow) delete process.env.QQBOT_C2C_DEBOUNCE_MS;
+  Object.assign(process.env, {
+    QQBOT_GROUP_MIN_MESSAGES: '9', QQBOT_GROUP_COOLDOWN_MS: '120000', QQBOT_GROUP_ENGAGED_COOLDOWN_MS: '15000',
+  });
+  if (spec.library || spec.rawLibrary) {
+    fs.writeFileSync(path.join(dir, 'emoji-library.json'), spec.rawLibrary ?? JSON.stringify(spec.library));
   }
 
-  const requests = [];
+  // 子进程只用公开回退和合成实例，在加载应用模块前隔离私有内容。
+  for (const method of ['readFileSync', 'readdirSync']) {
+    const original = fs[method];
+    fs[method] = function (target, ...args) {
+      if (typeof target !== 'number') {
+        const relative = path.relative(ROOT, target instanceof URL ? fileURLToPath(target) : String(target)).replaceAll('\\', '/');
+        if (/^content\/(?:local|packs|worlds)(?:\/|$)/i.test(relative)) {
+          throw Object.assign(new Error('isolated fixture'), { code: 'ENOENT' });
+        }
+      }
+      return original.call(this, target, ...args);
+    };
+  }
+  syncBuiltinESMExports();
+  const checks = [];
+  const check = (name, ok) => checks.push({ name, ok: Boolean(ok) });
+  let unexpected = 0;
+  let rejections = 0;
+  let errors = 0;
+  let current;
+  let loaded;
+  let loadedLine = '';
+  let failedLine = '';
+  let gateway;
   const sent = [];
-  const unexpected = [];
-  const rejections = [];
-  const failedAttempts = [];
-  currentRequests = requests;
-  process.on('unhandledRejection', (err) => rejections.push(String(err?.message ?? err)));
-
+  const recorded = [];
+  const requests = [];
+  const routes = [];
+  const reasons = [];
+  const statusLines = [];
+  const queued = [];
+  process.on('unhandledRejection', () => { rejections += 1; });
+  globalThis.WebSocket = class { constructor() { unexpected += 1; throw new Error('offline'); } };
   globalThis.fetch = async (url, options) => {
     const target = String(url);
     if (target === MODEL_URL) {
+      const input = lastUserText(JSON.parse(options.body));
+      const matches = current && input.includes(current.marker) && (!current.first || input.includes(current.first));
+      const reply = matches ? current.reply : REPLY.plain;
+      requests.push({ matches, reply });
+      return { ok: true, status: 200, json: async () => ({
+        choices: [{ message: { content: reply }, finish_reason: current?.truncated ? 'length' : 'stop' }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+      }) };
+    }
+    const match = /^https:\/\/api\.bot\.qq\.com\/v2\/(users|groups)\/([^/]+)\/messages$/.exec(target);
+    if (match && options.method === 'POST') {
       const body = JSON.parse(options.body);
-      requests.push(body);
-      const marker = /\[\[CASE:([a-z0-9-]+)\]\]/.exec(lastUserText(body))?.[1] ?? '';
-      const reply = REPLY_BY_MARKER[marker] ?? REPLY.plain;
-      return {
-        ok: true, status: 200,
-        json: async () => ({
-          choices: [{ message: { content: reply } }],
-          usage: { prompt_tokens: 10, completion_tokens: 5, prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 10 },
-        }),
-      };
+      const failed = current?.fail && /\p{RGI_Emoji}/v.test(body.content);
+      if (failed) current.fail = false;
+      sent.push({ ...body, kind: match[1], target: match[2], failed });
+      return { ok: !failed, status: failed ? 400 : 200, json: async () => failed ? { code: 40034006 } : { id: 'out-' + sent.length } };
     }
-    if (target.startsWith('https://api.bot.qq.com/')) {
-      return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' };
+    if (target.startsWith('https://api.bot.qq.com/') && (options?.method ?? 'GET') === 'GET') {
+      return { ok: true, status: 200, json: async () => ({}) };
     }
-    unexpected.push(target);
-    return { ok: false, status: 599, text: async () => 'unexpected external network' };
+    unexpected += 1;
+    throw new Error('offline');
   };
-  globalThis.WebSocket = class { constructor() { throw new Error('unexpected real WebSocket'); } };
-
-  const { TokenManager, QqGateway, QqApi } = await import('../src/qq.js');
+  const { log } = await import('../src/log.js');
+  // 仅观察合成进程的固定完成信号，不读取日志文件，不收集原始日志。
+  log.info = (line) => {
+    if (line.startsWith('[emoji库] 已加载')) {
+      loaded = /source=([a-z+-]+)/.exec(line)?.[1];
+      loadedLine = line;
+    }
+    if (line.startsWith('[emoji] entry=')) statusLines.push(line);
+    if (line.startsWith('已回复会话=')) routes.push('direct');
+    if (line.startsWith('已回复(合并 ')) routes.push('burst-' + /合并 (\d+)/.exec(line)?.[1]);
+    if (line.startsWith('自发发言 群=')) routes.push('follow');
+    if (line.startsWith('连发合并：进窗口')) queued.push(line.includes('窗口 3000ms'));
+  };
+  log.warn = (line) => {
+    if (line.startsWith('[emoji库] 未生效')) {
+      loaded = 'unavailable';
+      if (line.includes('error=')) failedLine = line;
+    }
+  };
+  log.debug = (line) => {
+    if (line.startsWith('[emoji] reason=')) reasons.push(line.slice('[emoji] reason='.length));
+  };
+  log.error = () => { errors += 1; };
+  const { TokenManager, QqGateway } = await import('../src/qq.js');
   TokenManager.prototype.get = async () => 'fake-token';
-  let outboundSeq = 0;
-  let failEmojiOnce = spec.failEmojiOnce === true;
-  const capture = (scene) => async (target, payload) => {
-    const content = payload?.content ?? '';
-    if (failEmojiOnce && HAS_EMOJI.test(content)) {
-      failEmojiOnce = false;
-      failedAttempts.push({ scene, target, content, msgSeq: payload?.msgSeq ?? null });
-      const err = new Error('isolated send failure');
-      err.code = 'isolated-send-failure';
-      throw err;
-    }
-    outboundSeq += 1;
-    const id = `fake-outbound-${outboundSeq}`;
-    sent.push({
-      scene, target, content, msgId: payload?.msgId ?? null, msgSeq: payload?.msgSeq ?? null, id,
-    });
-    return { id };
-  };
-  QqApi.prototype.sendDirect = capture('c2c');
-  QqApi.prototype.sendGroup = capture('group');
-  let gateway = null;
   QqGateway.prototype.stop = function () {};
   QqGateway.prototype.start = function () {
     gateway = this;
     setImmediate(() => this.emit('ready', { user: { username: '隔离测试助手' } }));
   };
-
-  const { main } = await import('../src/index.js');
-  Math.random = () => 0; // 钉死骰子:概率闸必过、挑选必取候选表第一项
-  await main();
-
-  const results = [];
-  const check = (name, ok, detail = '') => results.push({ name, ok: Boolean(ok), detail: String(detail) });
-  const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-
-  /** 独立读一遍生效库,按**规格**重述候选规则(不 import 实现模块)。 */
-  const { createEmojiLibraryStore } = await import('../src/emoji-library-store.js');
-  const store = createEmojiLibraryStore({
-    file: path.join(dir, 'emoji-library.json'), rootDir: ROOT, log: { warn() {}, info() {} },
-  });
-  const loaded = store.load();
-  const snapshot = loaded.ok ? store.effective() : null;
-  const joyGlyphs = (snapshot?.entries ?? [])
-    .filter((entry) => entry.sendable === true && entry.affect === 'joy'
-      && entry.usages.some((usage) => usage.requiresTopic === false && usage.purpose !== 'topic-bound'))
-    .map((entry) => entry.glyph);
-  /** 全部候选(按规格重述的规则)——用例靠它证明"库真的加载了、候选真的是这些"。 */
-  const candidates = (snapshot?.entries ?? [])
-    .filter((entry) => entry.sendable === true && entry.affect !== null
-      && entry.usages.some((usage) => usage.requiresTopic === false && usage.purpose !== 'topic-bound'))
-    .map((entry) => ({ id: entry.id, affect: entry.affect, glyph: entry.glyph }));
-  const libraryLoaded = snapshot !== null;
-
-  let emitSeq = 0;
-  const emit = async ({ scene = 'group', targetId, senderId = 'u-a', senderName = '甲', content, isMention = true }) => {
-    emitSeq += 1;
-    const messageId = `m-probe-${senderId}-${Date.now()}-${emitSeq}`;
-    gateway.emit('message', {
-      scene, senderId, senderName, targetId, content, images: [],
-      messageId, isMention, replyToMessageId: null, mentions: [], timestamp: Date.now(),
-    });
-    await sleep(30);
-    return { messageId };
-  };
-
-  /** 发一轮并等它**发完**(出站条数稳定)。 */
-  const turn = async ({ scene = 'group', group, user, reply, isMention = true }) => {
-    const before = sent.length;
-    const beforeRequests = requests.length;
-    await emit({ scene, targetId: group, content: user, isMention });
-    const deadline = Date.now() + 25_000;
-    let stableSince = 0;
-    let lastCount = sent.length;
-    while (Date.now() < deadline) {
-      await sleep(50);
-      if (requests.length === beforeRequests) continue; // 模型还没回
-      if (sent.length !== lastCount) { lastCount = sent.length; stableSince = Date.now(); continue; }
-      if (sent.length > before && Date.now() - stableSince > 400) break;
-      if (sent.length === before && Date.now() - stableSince > 4000) break; // 一条都没发(闸门挡住)
-    }
-    return sent.slice(before);
-  };
-
-  let failure = null;
-  try {
-    await spec.run({
-      emit, turn, check, sleep, dir, sent, requests, joyGlyphs, candidates, libraryLoaded, failedAttempts,
-      expectedLines: (text) => splitSpokenLines(text, { maxChars: 60, maxLines: 5 }),
-    });
-  } catch (err) {
-    failure = String(err?.stack ?? err);
-    check('用例执行未抛错', false, failure);
+  const { SqliteStateStore } = await import('../src/sqlite-store.js');
+  // 只观察本合成实例当次结算生成的增量，独立核对状态行的原文、位置和次数。
+  const deltas = [];
+  if (spec.turns.some((t) => t.potion)) {
+    const { renderStatDeltas } = await import('../src/stats.js');
+    const applyPotion = SqliteStateStore.prototype.applyPotion;
+    SqliteStateStore.prototype.applyPotion = function (...args) {
+      const result = applyPotion.apply(this, args);
+      deltas.push(renderStatDeltas([result.event]));
+      return result;
+    };
   }
-  check('没有意外外部网络', unexpected.length === 0, JSON.stringify(unexpected));
-  check('没有未处理拒绝', rejections.length === 0, JSON.stringify(rejections).slice(0, 300));
-
-  let logTail = '';
-  try {
-    logTail = fs.readFileSync(path.join(dir, 'bridge.log'), 'utf8').split('\n').slice(-60).join('\n');
-  } catch { /* 没有日志文件也不影响判据 */ }
-  fs.writeFileSync(path.join(dir, 'probe.json'), JSON.stringify({
-    case: caseName, checks: results, sent: sent.map((row) => row.content.slice(0, 120)),
-    joyGlyphs, failedAttempts, unexpected, rejections, failure, logTail,
-  }, null, 2));
-  process.exit(results.every((row) => row.ok) ? 0 : 1);
+  const record = SqliteStateStore.prototype.recordOutbound;
+  SqliteStateStore.prototype.recordOutbound = function (row) {
+    const result = record.call(this, row);
+    recorded.push(row.text);
+    return result;
+  };
+  const { main } = await import('../src/index.js');
+  const { splitSpokenLines } = await import('../src/mood.js');
+  const { decorationRanges, libraryEligibleCounts } = await import('../src/spoken-emoji.js');
+  const { EMOJI_LIBRARY_DEFAULT_FILE, EMOJI_TEST_FILE, parseEmojiTest, buildEffectiveLibrary, validateOverrideDocument } = await import('../src/emoji-library.js');
+  const { isMergeable } = await import('../src/burst.js');
+  Math.random = () => current?.roll ?? 0;
+  await main();
+  check('runtime-source', loaded === (spec.rawLibrary ? 'unavailable' : spec.library ? 'override-only' : 'default'));
+  const std = parseEmojiTest(fs.readFileSync(path.join(ROOT, EMOJI_TEST_FILE), 'utf8'));
+  const defaultLibrary = JSON.parse(fs.readFileSync(path.join(ROOT, EMOJI_LIBRARY_DEFAULT_FILE), 'utf8'));
+  const snapshot = buildEffectiveLibrary({ defaultLibrary, std }).value;
+  // T06：启动加载行必须带 revision/eligible/static（保留 source/条目/启用）；失败行只给固定码。
+  const parsePairs = (text) => Object.fromEntries(String(text).split(' ').map((pair) => {
+    const at = pair.indexOf('=');
+    return at > 0 ? [pair.slice(0, at), pair.slice(at + 1)] : [pair, ''];
+  }));
+  const loadedPairs = loadedLine ? parsePairs(loadedLine.slice(loadedLine.indexOf('：') + 1)) : null;
+  if (spec.rawLibrary) {
+    check('runtime-loaded-fields', failedLine.includes('error=bad_json revision=0 eligible=0 static=0'));
+  } else {
+    const expectedInfo = spec.library
+      ? (() => {
+        const checked = validateOverrideDocument(spec.library, std, { knownIds: new Set(defaultLibrary.entries.map((one) => one.id)) });
+        const built = buildEffectiveLibrary({ defaultLibrary, override: checked.value, std });
+        return { total: built.value.counts.total, enabled: built.value.counts.enabled, ...libraryEligibleCounts(built.value) };
+      })()
+      : { total: 479, enabled: 78, eligible: 27, staticEligible: 30 };
+    check('runtime-loaded-fields', Boolean(loadedPairs)
+      && loadedPairs.source === (spec.library ? 'override-only' : 'default')
+      && loadedPairs.revision === (spec.library ? '1' : '0')
+      && loadedPairs['条目'] === String(expectedInfo.total)
+      && loadedPairs['启用'] === String(expectedInfo.enabled)
+      && loadedPairs.eligible === String(expectedInfo.eligible)
+      && loadedPairs.static === String(expectedInfo.staticEligible));
+  }
+  const pool = snapshot.entries.filter((e) => e.sendable && e.affect && e.usages.some((usage) =>
+    usage.requiresTopic === false && usage.purpose !== 'topic-bound'
+    && usage.forbidden.every((s) => ['grief', 'serious-comfort'].includes(s))));
+  const joy = pool.filter((e) => e.affect === 'joy').map((e) => e.glyph);
+  check('default-pool', pool.length === 27 && joy.length === 9);
+  check('routing', ['isFace', 'isPoke'].every((key) => !isMergeable({ scene: 'c2c', [key]: true }))
+    && !isMergeable({ scene: 'c2c', content: '/重置' }));
+  let sequence = 0;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (const [i, scenario] of spec.turns.entries()) {
+    const { input = '在吗', direct, burst, reset, follow, suffix, reply = REPLY.joy, target = 'fixture' } = scenario;
+    const start = sent.length;
+    const beforeRecorded = recorded.length;
+    const beforeDeltas = deltas.length;
+    const req = requests.length;
+    const done = routes.length;
+    const planned = reasons.length;
+    const statusBefore = statusLines.length;
+    const pending = queued.length;
+    const marker = follow ?? `[[CASE:${i}]]`;
+    current = { ...scenario, roll: follow ? 0.99 : scenario.roll, marker, reply };
+    let message;
+    for (let n = 0; n < (burst || 1); n++) {
+      const content = reset ? '/重置' : follow ?? (burst === 2 && !n ? scenario.first ?? '先说第一句' : input + ' ' + marker);
+      if (burst === 2 && !n) current.first = content;
+      message = {
+        scene: direct ? 'c2c' : 'group', senderId: direct ? target : 'speaker', senderName: '甲',
+        targetId: target, content, images: [], messageId: 'in-' + ++sequence,
+        isMention: scenario.mention ?? !follow, isFace: Boolean(scenario.face),
+        replyToMessageId: null, mentions: [], timestamp: Date.now(),
+      };
+      gateway.emit('message', message);
+      await sleep(30);
+    }
+    const deadline = Date.now() + 9000;
+    const complete = () => reset ? recorded.length > beforeRecorded : routes.length > done;
+    while (!complete() && Date.now() < deadline) await sleep(20);
+    const verify = (name, ok) => check('turn-' + i + '-' + name, ok);
+    verify('completed', complete());
+    if (!complete()) break;
+    const rows = sent.slice(start);
+    const route = burst ? 'burst-' + burst : follow ? 'follow' : 'direct';
+    verify('route', reset ? routes.length === done : routes.length === done + 1 && routes[done] === route);
+    verify('window', queued.length === pending + (burst || 0)
+      && (!spec.defaultWindow || queued.slice(pending).every(Boolean)));
+    verify('model', reset ? requests.length === req : requests.length === req + 1
+      && requests[req]?.matches && requests[req]?.reply === reply);
+    let expected;
+    if (reset) expected = ['（会话已重置，角色卡已重新加载）'];
+    else if (scenario.preserve || reply === REPLY.code || reply === REPLY.url) expected = [reply];
+    else if (reply === REPLY.joy) expected = ['笑死，这也太逗了', '第二句在这里'];
+    else if (reply === '好耶。你几点到？') expected = ['好耶', '你几点到？'];
+    // T05:未获准颜文字从展示层移除；自写获准 Emoji 保留原位置/空格（仅展示层处理）。
+    else if (reply === REPLY.own) expected = ['笑死，这也太逗了😂'];
+    else if (reply === REPLY.kao) expected = ['笑死，这也太逗了'];
+    else expected = splitSpokenLines(reply, { maxChars: 60, maxLines: 5 });
+    if (suffix !== undefined) expected[expected.length - 1] += typeof suffix === 'number' ? joy[suffix] : suffix;
+    if (scenario.potion) {
+      const delta = deltas[beforeDeltas];
+      verify('potion', deltas.length === beforeDeltas + 1 && delta && rows[expected.length]?.content === delta);
+      expected.push(delta);
+    }
+    if (scenario.truncated) {
+      const note = '（回复达到输出长度上限，已被截断）';
+      expected.push(note);
+      verify('tail', rows.length > 1 && rows.at(-1).content === note);
+    }
+    verify('count', rows.length > 0 && rows.length === expected.length);
+    const successful = rows.filter((row) => !row.failed);
+    verify('delivered', successful.length > 0 && successful.length === expected.length - Number(!!scenario.fail)
+      && !!rows.at(-1)?.failed === !!scenario.fail);
+    verify('content', rows.length > 0 && rows.every((row, j) => row.content === expected[j]
+      && row.content.replace(/\p{RGI_Emoji}/gv, '').trim().length > 0));
+    verify('wire', rows.length > 0 && rows.every((row, j) => row.kind === (direct ? 'users' : 'groups')
+      && row.target === target && row.msg_type === 0 && (follow ? row.msg_id === undefined && row.msg_seq === undefined
+        : row.msg_id === message.messageId && row.msg_seq === j + 1)));
+    const marks = rows.map((row) => decorationRanges(row.content));
+    verify('decoration', rows.length > 0 && marks.flatMap((m) => m.emoji).length === (scenario.emoji ?? Number(suffix !== undefined))
+      && marks.flatMap((m) => m.kaomoji).length === (scenario.kaomoji ?? 0));
+    const reason = scenario.reason ?? (suffix !== undefined ? 'emoji_selected' : null);
+    verify('reason', reason ? reasons.length === planned + 1 && reasons[planned] === reason : reasons.length === planned);
+    // T06：每轮普通聊天恰好一行安全状态行（固定入口/结果/原因/0-1/来源；纯 ASCII 固定码）。
+    const turnStatuses = statusLines.slice(statusBefore);
+    const turnReasons = reasons.slice(planned);
+    const expectedEntry = burst ? 'burst' : follow ? 'follow' : direct ? 'direct' : 'at';
+    if (reset) {
+      verify('status-none', turnStatuses.length === 0);
+    } else {
+      verify('status-one', turnStatuses.length === 1);
+      const line = turnStatuses[0] ?? '';
+      const fields = parsePairs(line.replace(/^\[emoji\] /u, ''));
+      verify('status-shape', /^\[emoji\] entry=[a-z_]+ result=[a-z]+ reason=[a-z_]+ count=[01] source=[a-z_]+$/u.test(line)
+        && !/[^\x20-\x7E]/u.test(line) && !/@|https?:|data:/i.test(line));
+      verify('status-entry', fields.entry === expectedEntry);
+      verify('status-outcome', scenario.fail
+        ? fields.result === 'failed' && fields.reason === 'send_failed' && fields.count === '0'
+          && ['auto', 'written', 'kaomoji'].includes(fields.source)
+        : fields.result === 'delivered'
+          ? fields.count === '1' && ['auto', 'written', 'kaomoji'].includes(fields.source)
+            && fields.reason === turnReasons[turnReasons.length - 1]
+          : fields.result === 'skipped' && fields.count === '0' && fields.source === 'none'
+            && (turnReasons.length
+              ? fields.reason === turnReasons[turnReasons.length - 1]
+              : ['mode_not_chat', 'format_preserved'].includes(fields.reason)));
+    }
+    verify('cleanup', !['__onFirstDelivered', '__onChunkDelivered', '__onSpokenLineDelivered'].some((k) => k in message));
+    if (follow) {
+      // 续接轮：短答必须单条原文送达、走主动消息、固定 tone_none（不回落旧池），不因迁移放宽。
+      verify('follow-continuation', rows.length === 1 && rows[0].content === expected[0]
+        && rows[0].kind === 'groups' && rows[0].target === target
+        && rows[0].msg_id === undefined && rows[0].msg_seq === undefined
+        && reasons.length === planned + 1 && reasons[planned] === 'tone_none');
+    }
+  }
+  const delivered = sent.filter((row) => !row.failed);
+  check('outbound', recorded.length > 0 && delivered.length === recorded.length
+    && recorded.every((text, i) => text === delivered[i].content));
+  check('offline', unexpected === 0);
+  check('no-errors', errors === 0 && rejections === 0);
+  fs.writeFileSync(path.join(dir, 'probe.json'), JSON.stringify({ case: caseName, checks }));
+  process.exit(checks.every((row) => row.ok) ? 0 : 1);
 }
 
 export function probeSpokenEmoji(dir, caseName) {
+  const spec = CASES[caseName];
   fs.mkdirSync(dir, { recursive: true });
-  const result = spawnSync(process.execPath, [SELF, '--child', path.resolve(dir), caseName],
-    { stdio: 'inherit', timeout: 180_000 });
-  if (result.error) throw result.error;
-  const file = path.join(dir, 'probe.json');
-  if (!fs.existsSync(file)) {
-    return {
-      status: result.status,
-      report: { case: caseName, checks: [{ name: '子进程写回报告', ok: false, detail: `exit=${result.status}` }], sent: [] },
-    };
+  const base = fs.mkdtempSync(path.join(dir, 'run-'));
+  const result = spawnSync(process.execPath, [SELF, '--child', base, caseName],
+    { stdio: 'ignore', timeout: 90_000, env: { ...process.env, TEMP: base, TMP: base, TMPDIR: base } });
+  let report;
+  try { report = JSON.parse(fs.readFileSync(path.join(base, 'probe.json'), 'utf8')); }
+  catch { report = null; }
+  const checks = report?.checks;
+  const valid = report?.case === caseName && Array.isArray(checks)
+    && checks.every((item) => typeof item?.ok === 'boolean' && /^[a-z0-9-]+$/.test(item.name))
+    && checks.length === new Set(checks.map((row) => row.name)).size;
+  if (!valid) {
+    report = { case: caseName, checks: [{ name: 'invalid-report', ok: false }] };
+  } else if (checks.length !== 7 + spec.turns.reduce((n, t) => n + 11 + Number(!!t.truncated) + Number(!!t.potion) + Number(!!t.follow) + (t.reset ? 1 : 4), 0)) {
+    checks.push({ name: 'incomplete-report', ok: false });
   }
-  return { status: result.status, report: JSON.parse(fs.readFileSync(file, 'utf8')) };
+  if (result.error || result.signal || (result.status !== 0 && !report.checks.some((row) => !row.ok))) {
+    report.checks.push({ name: 'child-exit', ok: false });
+  }
+  return { status: result.status, report };
 }
 
 if (process.argv[2] === '--child') {
   await child(process.argv[3], process.argv[4]);
 } else if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
-  const only = process.argv.includes('--case') ? process.argv[process.argv.indexOf('--case') + 1] : null;
-  const names = only ? [only] : Object.keys(CASES);
-  const base = path.resolve('data/index', 'spoken-emoji-' + new Date().toISOString().replace(/[:.]/g, '-'));
+  const only = process.argv.indexOf('--case');
+  const names = only < 0 ? Object.keys(CASES) : [process.argv[only + 1]];
+  if (!names.length || names.some((name) => !Object.hasOwn(CASES, name))) process.exit(2);
+  const base = path.resolve('data/index/emoji-finish/T07H', 'spoken-' + Date.now());
   let failed = 0;
-  const lines = [];
+  let total = 0;
   for (const name of names) {
     const { status, report } = probeSpokenEmoji(path.join(base, name), name);
     const bad = report.checks.filter((row) => !row.ok);
+    total += report.checks.length;
     failed += bad.length;
-    lines.push(`${bad.length === 0 ? 'PASS' : 'FAIL'} ${name} (exit ${status}, ${report.checks.length - bad.length}/${report.checks.length})`);
-    for (const row of bad) lines.push(`    ✗ ${row.name} — ${row.detail.slice(0, 240)}`);
+    console.log(`${bad.length ? 'FAIL' : 'PASS'} ${name} (exit ${status}, ${report.checks.length - bad.length}/${report.checks.length})`);
+    for (const row of bad) console.log('  FAIL ' + row.name);
   }
-  console.log(lines.join('\n'));
-  console.log(`\n${names.length} 个用例，${failed} 条断言未过；产物 ${base}`);
-  process.exit(failed === 0 ? 0 : 1);
+  console.log(`${names.length} cases, ${total - failed}/${total} checks, ${failed} failed`);
+  process.exitCode = failed ? 1 : 0;
 }

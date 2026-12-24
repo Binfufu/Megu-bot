@@ -38,7 +38,7 @@ import { fetchImageBlocks, fetchLabeledImageBlocks, localImageBlock } from './im
 import { ANCHOR_CLARIFY_FACT, ANCHOR_SOURCE_LABEL, ANCHOR_UNAVAILABLE_FACT, createGroupAnchor, renderImageLabel } from './group-anchor.js';
 // 群聊锚点观测层(1.215.1):只造原因码与计数,零行为变化。
 import { buildAnchorMetricPoints } from './group-metrics.js';
-import { GroupContext, SILENT_TOKEN, isSilentReply, matchesKeywords } from './group-context.js';
+import { GroupContext, SILENT_TOKEN, isSilentReply, matchesKeywords, stripSafetyPlaceholders } from './group-context.js';
 import { arrivalFreshnessMs, buildArrivalReportPrompt, buildHealPrompt, buildSelfCarePrompt, buildTravelReportPrompt, decideArrivalReport, decideSelfCare, isStoryActivity, LIFE_ACTIVITIES, orderSelfCareGroups, pickReportScene, whereaboutsTtlMs } from './selfcare.js';
 import { WORLD_HER_KEY, herWhereabouts, placeById, settleTravel, whereaboutsFromAction, whereaboutsFromDecision } from './world.js';
 import { bodyCheckReply, catchDisease, detectBodyCheck, isIll, seekAqua } from './condition.js';
@@ -84,13 +84,14 @@ import {
   storyExpired,
 } from './story.js';
 import { breakBeforeKaomoji, DEMO_STYLE_NUDGES, DIRECT_RESPONSE_NOTES, pickNudges, REALITY_GROUNDING_NOTES, rememberNudges, SPOKEN_STANDING_NOTES, withFacts, withStyleNudge } from './style.js';
-import { getMoodTheme, buildMoodNote, decideMood, maybeSpokenEmoji, splitSpokenLines } from './mood.js';
+import { getMoodTheme, buildMoodNote, decideMood, splitSpokenLines } from './mood.js';
 import { createEmojiLibraryStore, EMOJI_LIBRARY_FILE } from './emoji-library-store.js';
 import {
-  chooseLibraryEmoji,
-  emojiLineFor,
-  recentLibraryEmoji,
-  rememberLibraryEmoji,
+  createRecentLibraryEmoji,
+  decorationStatusSource,
+  logDecorationStatus,
+  planDisplayDecoration,
+  suppressWrittenDecorations,
 } from './spoken-emoji.js';
 import {
   buildChronicle,
@@ -502,6 +503,7 @@ export async function loadPanelModules(config) {
       startPanel: panel.startPanel,
       createActionExec: actions.createActionExec,
       createWebChat: chat.createWebChat,
+      limitWebChatText: chat.limitWebChatText,
       panelNoticesToLines: notify.panelNoticesToLines,
       readPanelNotices: notify.readPanelNotices,
     };
@@ -511,7 +513,7 @@ export async function loadPanelModules(config) {
         throw new Error(`网页模块导出无效: ${name}`);
       }
     }
-    return modules;
+    return { ...modules, webChatMaxChars: chat.WEB_CHAT_MAX_CHARS };
   } catch (cause) {
     throw new Error('QQBOT_PANEL 已启用，但网页模块加载失败；请恢复完整网页文件或显式关闭 QQBOT_PANEL', { cause });
   }
@@ -556,7 +558,7 @@ export async function main() {
   // 必须在模型 watcher、单实例锁与 QQ 连接之前完成，不能被后面的面板运行时 warn 吃掉。
   const {
     PANEL_META_PREFIXES, buildSnapshot, startPanel, createActionExec,
-    createWebChat, panelNoticesToLines, readPanelNotices,
+    createWebChat, limitWebChatText, webChatMaxChars, panelNoticesToLines, readPanelNotices,
   } = await loadPanelModules(config) ?? {};
   const readSessionRecords = await loadLegacySessionReader(config);
 
@@ -597,9 +599,15 @@ export async function main() {
   const emojiLibraryLoad = emojiLibraryStore.load();
   if (emojiLibraryLoad.ok) {
     const info = emojiLibraryStore.info();
-    log.info(`[emoji库] 已加载：source=${info.source} 条目=${info.counts.total} 启用=${info.counts.enabled}`);
+    // T06：保留既有 source/条目/启用 字段，补 revision、可自动候选数 eligible（普通轮：两项严肃
+    // clear、其余 unknown 的静态候选数，默认库 27）与 static（五场景全 clear 静态上限，默认库 30）。
+    // ⚠️ enabled=78 是启用条数（含 affect=null 的 48 条）、sendable=477 是有字形条数，都不是候选数。
+    log.info(
+      `[emoji库] 已加载：source=${info.source} revision=${info.loadedRevision} 条目=${info.counts.total} ` +
+      `启用=${info.counts.enabled} eligible=${info.eligible} static=${info.staticEligible}`,
+    );
   } else {
-    log.warn(`[emoji库] 未生效：${emojiLibraryLoad.error} —— 装饰表情整轮关闭（不回退旧随机池）`);
+    log.warn(`[emoji库] 未生效：error=${emojiLibraryLoad.error} revision=0 eligible=0 static=0 —— 装饰表情整轮关闭（不回退旧随机池）`);
   }
 
   // Refuse to run alongside another live bridge (see src/lock.js). The path is
@@ -1000,7 +1008,7 @@ export async function main() {
    * —— 否则任何人一句话就能让她刷图。
    * ⚠️ 发出去之后**还要把这张图喂回她这一轮**(`localImageBlock`),否则她发了什么自己都不知道。
    */
-  async function handleSendImage(message) {
+  async function handleSendImage(message, deltas = []) {
     if (!isOperator(message)) {
       log.warn(`忽略非操作者的 /发图（sender=${message.senderId ?? '?'}）`);
       await sendChunked(message, '（`/发图` 只给操作者用。）');
@@ -1042,7 +1050,7 @@ export async function main() {
       const conversationKey = sessionIdFor(message);
       // F2 反射轮固定口径:/发图 的自述是桥内功能,不继承用户上一轮的任务。
       const turnDecision = reflexTurnDecision('send-image', { conversation: conversationKey });
-      const mood = moodFor(conversationKey, message.content);
+      const mood = moodFor(conversationKey, message.content, deltas);
       const result = await runner.runTurn(
         conversationKey,
         `${withSceneTag(message, config.policy.promptContext, groupContext)}\n\n` +
@@ -1050,7 +1058,7 @@ export async function main() {
         config.policy.replyTimeoutMs,
         imageBlocks,
       );
-      const body = composeReply(result, message, { hasImage: false, decision: turnDecision });
+      const body = composeReply(result, message, { hasImage: false, decision: turnDecision, deltas });
       await sendChunked(message, body, { typing: true });
       log.info(`/发图：她补了一句（${body.length} 字）`);
     } catch (err) {
@@ -3076,8 +3084,6 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   // Nudges used on recent turns, so the same instruction does not repeat twice
   // in a row. Tracked globally: every conversation benefits from the variety.
   let recentNudges = [];
-  // **emoji 单发的"最近用过"**(1.171.2 / D290):小环,给 pickAvoiding 防连发同款。
-  let recentSpokenEmoji = [];
   let shuttingDown = false;
 
   /** Whether the group has been quiet long enough to be worth warming. */
@@ -3279,7 +3285,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   /**
    * 这一轮要收尾的**挂起事件**(D99 阶段 3):她在上面抛过一件"未解决的事",
    * 现在有人回了 → 这一轮把它结掉(数值由代码给)。
-   * ⚠️ 与 `turnStatDeltas` 同一族的"每轮记账"闭包变量:进来时重设、`composeReply` 里消费掉。
+   * 互动事件在入口确定，供本轮提示读取。
    */
   let pendingStory = null;
   /** 这一轮"你俩在做什么"(D101 形态一);和 `pendingStory` 同一族的每轮变量。 */
@@ -3432,7 +3438,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     });
     await semaphore.acquire();
     try {
-      const mood = moodFor(conversationKey);
+      const deltas = [];
+      const mood = moodFor(conversationKey, '', deltas);
       const prompt = buildTravelReportPrompt({
         scene: target.scene,
         activity,
@@ -3452,12 +3459,18 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         return;
       }
       // ⚠️ 1.106.2(D174):主动发言**一条条短句发**(不再砍尾巴)。
-      const lines = planSpokenLines(composeReply(result, null, { decision: turnDecision }), mood, {
+      const { body, spokenText } = composeReplyParts(result, null, { decision: turnDecision, deltas });
+      let plannedEmoji = null;
+      const lines = planSpokenLines(body, mood, {
         label: '她自己出门', decision: turnDecision,
+        emojiPolicy: 'library', emojiSessionKey: conversationKey, spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: 'selfcare', onEmojiOutcome: reportEmojiOutcome,
       });
       const synthetic = { scene: target.scene, targetId: target.id, messageId: undefined, content: '' };
-      await sendSpokenLines(synthetic, lines, { typing: target.scene === 'c2c' });
-      recordTurn('selfcare', { conversationKey, scene: target.scene, userText: activity.line ?? '', replyText: lines.join('\n') });
+      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { typing: target.scene === 'c2c', plannedEmoji });
+      if (!delivered) return false;
+      recordTurn('selfcare', { conversationKey, scene: target.scene, userText: activity.line ?? '', replyText: spokenText });
     } catch (err) {
       log.warn(`她自己出门：那一句没发出去（位置已经写了）: ${describeError(err)}`);
     } finally {
@@ -3644,21 +3657,28 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       log.warn(`写"她此刻在哪"失败（页面会显示不知道她在哪，不影响这一轮）: ${describeError(err)}`);
     }
 
-    // F2 反射轮固定口径:她自己过日子的报备,不继承用户上一轮的任务。
-    const turnDecision = reflexTurnDecision('selfcare', { conversation: conversationKey });
+    // 只取已经选定的事实，不把合成提示词或活动内容升级为用户请求。
+    let query;
+    if (decision.action === 'arrive') query = decision.arrival.line;
+    else if (decision.action === 'eat') query = decision.eatery.line;
+    else if (decision.action === 'heal') query = `${heal.disease} · ${heal.doctor?.name ?? ''}`;
+    else if (story) query = story.event.setup;
+    else query = decision.activity?.line ?? '';
+    const turnDecision = reflexTurnDecision('selfcare', {
+      conversation: conversationKey, decorationSafetyText: heal ? heal.disease : query ?? '',
+    });
 
     await semaphore.acquire();
     try {
-      const mood = moodFor(conversationKey);
+      const deltas = [];
+      const mood = moodFor(conversationKey, '', deltas);
       let prompt;
-      let query;
       if (decision.action === 'arrive') {
         prompt = buildArrivalReportPrompt({
           scene: target.scene,
           arrival: decision.arrival,
           silentToken: SILENT_TOKEN,
         });
-        query = decision.arrival.line;
       } else if (decision.action === 'eat') {
         prompt = buildSelfCarePrompt({
           scene: target.scene,
@@ -3667,7 +3687,6 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
           currency: CURRENCY.name,
           silentToken: SILENT_TOKEN,
         });
-        query = decision.eatery.line;
       } else if (decision.action === 'heal') {
         // ⚠️ 提示词走内容层的 `healers.prompt`(成功/失败两条),事实由代码给;
         //    渠道不改 —— `pickReportScene` 只把 `life` 当自发,heal 自然沿用**报备→私聊优先**。
@@ -3679,10 +3698,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
           ok: heal.ok,
           silentToken: SILENT_TOKEN,
         });
-        query = `${heal.disease} · ${heal.doctor?.name ?? ''}`;
       } else if (story) {
         prompt = buildStoryOpenPrompt({ scene: target.scene, event: story.event, silentToken: SILENT_TOKEN });
-        query = story.event.setup;
       } else {
         // ⚠️ 1.106.0(D172):生活那一档的**普通活动报备** —— 就是"她在干嘛",
         //    事实由代码给(活动那一行 `line` 里已经有地点),台词仍然是她的。
@@ -3693,7 +3710,6 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
           currency: CURRENCY.name,
           silentToken: SILENT_TOKEN,
         });
-        query = decision.activity?.line ?? '';
       }
       const result = await runner.runTurn(
         conversationKey,
@@ -3712,16 +3728,23 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
       // ⚠️ 1.106.2(D174):她自己冒泡那两句,原来被砍到只剩第一句(现场 64 → 28 字)——
       //    现在按短句分条发,一个字不丢。日志写"几条 / 共多少字",不再只写一条的长度。
-      const lines = planSpokenLines(composeReply(result, null, { decision: turnDecision }), mood, {
+      const { body, spokenText } = composeReplyParts(result, null, { decision: turnDecision, deltas });
+      let plannedEmoji = null;
+      const lines = planSpokenLines(body, mood, {
         label: '她自己过日子', decision: turnDecision,
+        emojiPolicy: decision.action === 'heal' ? 'none' : 'library',
+        emojiSessionKey: conversationKey, spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: 'selfcare', onEmojiOutcome: reportEmojiOutcome,
       });
       const synthetic = { scene: target.scene, targetId: target.id, messageId: undefined, content: '' };
-      await sendSpokenLines(synthetic, lines, { typing: target.scene === 'c2c' });
-      log.info(
+      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { typing: target.scene === 'c2c', plannedEmoji });
+      if (!delivered) return false;
+      logDelivery('info',
         `她自己过日子：${decision.action}${story ? '（事件钩子）' : ''} 已开口 → ${target.key}` +
         ` ${lines.length} 条 / 共 ${lines.reduce((sum, one) => sum + one.length, 0)} 字（主动消息）`,
       );
-      recordTurn('selfcare', { conversationKey, scene: target.scene, userText: query, replyText: lines.join('\n') });
+      recordTurn('selfcare', { conversationKey, scene: target.scene, userText: query, replyText: spokenText });
     } catch (err) {
       log.error(`她自己过日子失败 ${target.key}`, err);
       lastSelfCareAt = now;
@@ -3786,7 +3809,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     });
     await semaphore.acquire();
     try {
-      const mood = moodFor(conversationKey);
+      const deltas = [];
+      const mood = moodFor(conversationKey, '', deltas);
       const result = await runner.runTurn(
         conversationKey,
         withStyleNudge(
@@ -3801,12 +3825,18 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         log.info(`事件钩子：${pending.eventId} 已落账，模型选择不开口`);
         return;
       }
-      const lines = planSpokenLines(composeReply(result, null, { decision: turnDecision }), mood, {
-        label: `事件钩子收尾(${pending.eventId})`, decision: turnDecision,
+      const { body, spokenText } = composeReplyParts(result, null, { decision: turnDecision, deltas });
+      let plannedEmoji = null;
+      const lines = planSpokenLines(body, mood, {
+        label: '事件钩子收尾', decision: turnDecision,
+        emojiPolicy: 'library', emojiSessionKey: conversationKey, spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: 'story', onEmojiOutcome: reportEmojiOutcome,
       });
       const synthetic = { scene: pending.scene, targetId: pending.targetId, messageId: undefined, content: '' };
-      await sendSpokenLines(synthetic, lines, { typing: pending.scene === 'c2c' });
-      log.info(
+      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { typing: pending.scene === 'c2c', plannedEmoji });
+      if (!delivered) return false;
+      logDelivery('info',
         `事件钩子：${pending.eventId} 的收尾已发出 → ${pending.key}` +
         ` ${lines.length} 条 / 共 ${lines.reduce((sum, one) => sum + one.length, 0)} 字（主动消息）`,
       );
@@ -3814,7 +3844,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         conversationKey,
         scene: pending.scene,
         userText: pending.setup,
-        replyText: lines.join('\n'),
+        replyText: spokenText,
       });
     } catch (err) {
       log.error(`事件钩子收尾失败 ${pending.key}`, err);
@@ -3963,11 +3993,19 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // (§6.2 #1).
     stateStore.setMorning(target.key, { date });
 
+    const deltas = [];
+    const snapshotAt = Date.now();
+    const cursor = target.scene === 'group' ? groupContext.cursor(target.id) : null;
+    const groupBackground = target.scene === 'group' ? groupContext.render(target.id, snapshotAt, null, cursor) : '';
+    const safety = target.scene === 'group' ? groupContext.safetyText(target.id, snapshotAt, null, cursor) : '';
+    const turnDecision = reflexTurnDecision('morning', {
+      conversation: conversationKey, groupBackground, decorationSafetyText: safety,
+    });
     await semaphore.acquire();
     try {
       const prompt = buildMorningPrompt({
         scene: target.scene,
-        context: target.scene === 'group' ? groupContext.render(target.id) : '',
+        context: turnDecision.slots.groupBackground,
         silentToken: SILENT_TOKEN,
       });
 
@@ -3979,11 +4017,6 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         config.policy.replyTimeoutMs,
       );
 
-      if (target.scene === 'group') {
-        groupContext.noteReply(target.id);
-        groupContext.clear(target.id);
-      }
-
       if (result.timedOut) {
         log.warn(`早安问候超时，跳过（${target.key}）`);
         return;
@@ -3993,15 +4026,23 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         return;
       }
 
-      const body = composeReply(result);
+      const { body, spokenText } = composeReplyParts(result, null, { decision: turnDecision, deltas });
       // No `messageId`: a greeting is proactive, so it is an active message.
       // 1.171.0 / D288:早安也是普通发言 —— 走同一份分条规划(没有情绪决策,给 null)。
-      const replyLines = planSpokenLines(body, null, { label: '早安问候' });
-      await sendSpokenLines(
-        { scene: target.scene, targetId: target.id, messageId: undefined, content: '' },
-        replyLines,
-      );
-      log.info(`早安问候 ${target.key} 长度=${body.length}（主动消息）`);
+      let plannedEmoji = null;
+      const replyLines = planSpokenLines(body, null, {
+        label: '早安问候', decision: turnDecision,
+        emojiPolicy: 'library', emojiSessionKey: conversationKey, spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: 'morning', onEmojiOutcome: reportEmojiOutcome,
+      });
+      const synthetic = { scene: target.scene, targetId: target.id, messageId: undefined, content: '' };
+      const delivered = await sendFinalReplyAfterTools(synthetic, replyLines, { plannedEmoji });
+      if (!delivered) return false;
+      if (target.scene === 'group') {
+        groupContext.noteReply(target.id, Date.now(), cursor);
+      }
+      logDelivery('info', `早安问候 ${target.key} 长度=${body.length}（主动消息）`);
       // 早安是一次真实的互动(而且是她主动开口),算满额经验。
       recordTurn('self', { conversationKey, scene: target.scene, userText: '早安问候', replyText: body });
       // No warm-up clock to push here any more: `sendChunked` records the
@@ -4041,20 +4082,28 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     recentWarmupTopics = rememberWarmupTopics(recentWarmupTopics, topic);
 
     // F2 反射轮固定口径:暖群是她自己找话,不继承用户上一轮的任务。
-    const turnDecision = reflexTurnDecision('warmup', { conversation: conversationKey, text: topic });
+    const snapshotAt = Date.now();
+    const cursor = groupContext.cursor(groupId);
+    const groupBackground = groupContext.render(groupId, snapshotAt, null, cursor);
+    const safety = groupContext.safetyText(groupId, snapshotAt, null, cursor);
+    const turnDecision = reflexTurnDecision('warmup', {
+      conversation: conversationKey, text: topic, groupBackground,
+      decorationSafetyText: [topic, safety].join('\n'), useSafetyForNotes: true,
+    });
 
     await semaphore.acquire();
     try {
       const prompt = buildWarmupPrompt(topic, {
-        context: groupContext.render(groupId),
+        context: turnDecision.slots.groupBackground,
         silentToken: SILENT_TOKEN,
       });
 
-      const mood = moodFor(conversationKey);
+      const deltas = [];
+      const mood = moodFor(conversationKey, '', deltas);
       // 暖群也要掷:她"自己找话"时顺带提一句刚办的委托,是最像人的开场方式。
       // ⚠️ 这一类是**她自己主动开口**(`proactive: true`)—— 所以那条收支**该**进话里;
       //    而"被问到别的事"时不该塞(见 `rollEconomy` 的注释)。
-      const ledger = rollEconomy({ scene: 'group', proactive: true });
+      const ledger = rollEconomy({ scene: 'group', proactive: true }, deltas);
       const result = await runner.runTurn(
         conversationKey,
         // 暖群没有"触发它的那句话",但**话题方向**就是这一轮的由头 ——
@@ -4064,9 +4113,6 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         }, { decision: turnDecision })),
         config.policy.replyTimeoutMs,
       );
-
-      groupContext.noteReply(groupId);
-      groupContext.clear(groupId);
 
       if (result.timedOut) {
         log.warn(`暖群超时，跳过（群 ${groupId}）`);
@@ -4079,16 +4125,24 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
       // Nobody asked for this one, so the mood's length limit applies ——
       // ⚠️ 1.106.2(D174)起是"**按上限分条发**"而不是"砍到上限"(见 `planSpokenLines`)。
-      const lines = planSpokenLines(composeReply(result, null, { decision: turnDecision }), mood, {
+      const { body, spokenText } = composeReplyParts(result, null, { decision: turnDecision, deltas });
+      let plannedEmoji = null;
+      const lines = planSpokenLines(body, mood, {
         label: '暖群发言', decision: turnDecision,
+        emojiPolicy: 'library', emojiSessionKey: conversationKey, spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: 'warmup', onEmojiOutcome: reportEmojiOutcome,
       });
-      await sendSpokenLines({ scene: 'group', targetId: groupId, messageId: undefined, content: '' }, lines);
-      log.info(
+      const synthetic = { scene: 'group', targetId: groupId, messageId: undefined, content: '' };
+      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { plannedEmoji });
+      if (!delivered) return false;
+      groupContext.noteReply(groupId, Date.now(), cursor);
+      logDelivery('info',
         `暖群发言 群=${groupId} ${lines.length} 条 / 共 ${lines.reduce((sum, one) => sum + one.length, 0)} 字` +
         `（话题：${topic}）（主动消息）`,
       );
       // 暖群是她自己找话,不是别人来找她 —— 经验折半(见 `growth.js` 的 XP_RULES)。
-      recordTurn('warmup', { conversationKey, scene: 'group', userText: topic, replyText: lines.join('\n') });
+      recordTurn('warmup', { conversationKey, scene: 'group', userText: topic, replyText: spokenText });
       return true;
     } catch (err) {
       log.error(`暖群失败 群=${groupId}`, err);
@@ -4164,6 +4218,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   // 显式引用自己上一轮交换的回复才算追问，不能拿刚回别人的消息续上自己的旧任务。
   const lastOutboundMessageIds = new Map();
   const LAST_OUTBOUND_MAX = 200;
+  const emojiLedger = createRecentLibraryEmoji(LAST_OUTBOUND_MAX);
 
   /** 本实例身份(群/网页两条通道同一个身份来源)。 */
   function botIdentity() {
@@ -4244,16 +4299,43 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *
    * @param {object|null} message 触发这一轮的消息(主动/反应轮可空)
    * @param {string} conversationKey
-   * @param {{reflex?: boolean, reason?: string|null, groupBackground?: string|null}} [options]
+   * @param {{reflex?: boolean, reason?: string|null, groupBackground?: string|null,
+   *          decorationSafetyText?: string, useSafetyForNotes?: boolean}} [options]
    */
-  function buildTurnDecision(message, conversationKey, { reflex = false, reason = null, groupBackground = null } = {}) {
+  function buildTurnDecision(message, conversationKey, {
+    reflex = false, reason = null, groupBackground = null, decorationSafetyText, useSafetyForNotes = false,
+  } = {}) {
     const previous = reflex ? 'chat' : previousTurnModeFor(message, conversationKey);
-    const seriousPolicy = turnPolicyFor(message?.content ?? '', { enabled: config.policy.seriousGuard });
-    const decision = createTurnDecision(message, {
+    const guard = { enabled: config.policy.seriousGuard };
+    // QQ 占位符（[表情：…]/[大表情]/[图片][图片] 等）只说明客户端形态，不是安全依据。
+    // 当前请求、合并正文和点名消息都先在同一个入口剥掉占位；真实正文保持原文。
+    const decisionMessage = message && typeof message === 'object'
+      ? { ...message, content: stripSafetyPlaceholders(message.content) } : message;
+    let seriousPolicy = turnPolicyFor(decisionMessage?.content ?? '', guard);
+    // 显式空依据与未传选项不同。按行检测，避免另一条消息的玩笑/否定词盖掉严重信号。
+    // 背景不参与口径和授权；只有暖群同时让严重背景收敛风格提示。
+    let decorationSerious;
+    if (decorationSafetyText !== undefined) {
+      decorationSerious = null;
+      // 主动入口的装饰依据同样可能来自消息文本（暖群 topic/自我生活 query 等）：
+      // 先逐行剥掉 QQ 占位符；纯占位行等价于空依据（keep unknown），真实正文照常判定。
+      for (const raw of String(decorationSafetyText ?? '').split('\n')) {
+        const line = stripSafetyPlaceholders(raw);
+        if (!line) continue;
+        const policy = turnPolicyFor(line, guard);
+        decorationSerious = policy.serious;
+        if (policy.serious.level !== null) {
+          if (useSafetyForNotes) seriousPolicy = policy;
+          break;
+        }
+      }
+    }
+    const decision = createTurnDecision(decisionMessage, {
       previous,
       conversation: conversationKey,
       instance: botIdentity(),
       seriousPolicy,
+      decorationSerious,
       // 实例级"百科说明"授权 → 决策里的 knowledge.noteAllowed:
       // **只关那一段措辞**,不关 knowledge 授权、不禁常识、不禁角色 KB 事实。
       allowKnowledgeNote: memoryCfg.kb?.ency !== false,
@@ -4276,9 +4358,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * “固定”指本轮快照不可重判，不指强制 chat。有受信当前正文就按正文判口径，
    * **永远不继承**用户上一轮的任务，也不写继承表；未被叫的群消息只放背景槽。
    */
-  function reflexTurnDecision(reason, { conversation = '', message = null, text = null, groupBackground = null } = {}) {
+  function reflexTurnDecision(reason, {
+    conversation = '', message = null, text = null, groupBackground = null, decorationSafetyText, useSafetyForNotes,
+  } = {}) {
     const source = message ?? { content: typeof text === 'string' ? text : '' };
-    return buildTurnDecision(source, conversation, { reflex: true, reason, groupBackground });
+    return buildTurnDecision(source, conversation, {
+      reflex: true, reason, groupBackground, decorationSafetyText, useSafetyForNotes,
+    });
   }
 
   /**
@@ -4354,7 +4440,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {string} [text] the triggering message; empty for self-initiated ones.
    * @returns {object|null} the decision, or null when the feature is off.
    */
-  function moodFor(conversationKey, text = '') {
+  function moodFor(conversationKey, text = '', deltas = []) {
     if (!config.policy.mood.enabled) return null;
     const stats = config.policy.stats.enabled ? currentStats() : null;
     const rawDecision = decideMood(moodState.get(conversationKey) ?? null, {
@@ -4380,7 +4466,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         const { stats: next, event } = stateStore.applyInteraction('praise', Date.now(), {
           sleep: config.policy.warmup.sleep,
         });
-        recordStatDeltas(event);
+        recordStatDeltas(event, deltas);
         if (event) log.info(`心情：被夸 +${event.moodDelta} → ${Math.round(next.mood)}`);
       } catch (err) {
         log.warn(`心情结算失败: ${describeError(err)}`);
@@ -4444,22 +4530,21 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   }
 
   /**
-   * 这一轮状态变了多少 —— 收在 `turnStatDeltas` 里,回复末尾拼成 `[魔力+45 体力+5]`(D87)。
+   * 这一轮状态变了多少 —— 收在调用方的本轮数组里,回复末尾拼成 `[魔力+45 体力+5]`(D87)。
    *
    * ⚠️ **只在有变化时打**,而且**由代码拼**:数值不许交给模型自己编
    *    (`describeForPrompt` 注入的数字仍然写着"不要念出来")。
-   * ⚠️ 每轮开头清空、回复时消费掉,免得串到下一轮去。
+   * ⚠️ 各轮独立收集，组装一次后消费，异步交错也不能跨轮取用。
    */
-  let turnStatDeltas = [];
-  function recordStatDeltas(event) {
-    if (event) turnStatDeltas.push(event);
+  function recordStatDeltas(event, deltas) {
+    if (event) deltas.push(event);
   }
   /** 这一轮的状态增量那一行(没有变化就是空串)。 */
-  function statDeltaLine() {
+  function statDeltaLine(deltas = []) {
     if (!config.policy.stats.enabled || config.policy.stats.deltaLine === false) return '';
     // ⚠️ P4(2026-10-28):必须传**本实例的身体主题** —— 不传就用 megumin 默认,
     //    副实例的涨跌行会显示"魔力/体力"(判据钉着)。
-    return renderStatDeltas(turnStatDeltas, { theme: getBodyTheme(config.policy.stats.theme) });
+    return renderStatDeltas(deltas, { theme: getBodyTheme(config.policy.stats.theme) });
   }
 
   /**
@@ -4468,7 +4553,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * 认出「魔力药剂 / 蓝药 / 能量饮料」这类话就按 `POTIONS` 里的固定数值结算。
    * ⚠️ 与吃饭同一套规矩:**效果与价格在代码里**,模型说了不算。
    */
-  function settlePotion(message) {
+  function settlePotion(message, deltas = []) {
     if (!config.policy.stats.enabled || !message) return;
     const kind = detectPotion(message.content);
     if (!kind) return;
@@ -4476,7 +4561,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       const { stats, event } = stateStore.applyPotion(kind, Date.now(), {
         sleep: config.policy.warmup.sleep,
       });
-      recordStatDeltas(event);
+      recordStatDeltas(event, deltas);
       if (event) {
         log.info(
           `药剂：${event.detail.label}（${event.detail.cost} ${CURRENCY.name}）→ ` +
@@ -4687,7 +4772,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {{scene?: string, text?: string, proactive?: boolean}} [turn]
    * @returns {Array<{line: string, delta: number, kind: string}>}
    */
-  function rollEconomy(turn = {}) {
+  function rollEconomy(turn = {}, deltas = []) {
     const cfg = config.policy.economy ?? { enabled: true, tasks: true, events: true };
     if (!cfg.enabled || !config.policy.stats.enabled) return [];
     const entries = [];
@@ -4728,7 +4813,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
             label: task.tier,
             food: null,
           }, { sleep: config.policy.warmup.sleep });
-          recordStatDeltas(event);
+          recordStatDeltas(event, deltas);
           if (event) {
             narrate({ line: task.line, delta: event.moneyDelta, kind: 'task' });
             log.info(`经济：接委托（${task.tier}）${event.moneyDelta >= 0 ? '+' : ''}${event.moneyDelta} ${CURRENCY.name} → ${Math.round(after.money)} ${CURRENCY.name}`);
@@ -4745,7 +4830,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
             kind: 'event',
             label: rolled.id,
           }, { sleep: config.policy.warmup.sleep });
-          recordStatDeltas(event);
+          recordStatDeltas(event, deltas);
           if (event) {
             narrate({ line: rolled.line, delta: event.moneyDelta, kind: 'event' });
             log.info(`经济：小事件（${rolled.id}）${event.moneyDelta >= 0 ? '+' : ''}${event.moneyDelta} ${CURRENCY.name} → ${Math.round(after.money)} ${CURRENCY.name}`);
@@ -5610,7 +5695,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {object} message 触发它的那条消息(被动回复要用它的 msg_id)
    * @param {{stats: object, lastMealAt: number|null, lastFood: string|null}} snapshot
    */
-  async function sendScanReport(message, snapshot) {
+  async function sendScanReport(message, snapshot, deltas = []) {
     const stats = snapshot.stats;
     // ⚠️ **P4(2026-10-28):报数口径跟着"目标"走,不跟报数者自己走。**
     //    以前这里写死「主实例」+ 饱食/健康/心情/货币单位,而失败兜底又用**报数者自己**的
@@ -5643,7 +5728,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     const turnDecision = reflexTurnDecision('stats-scan', {
       conversation: conversationKeyFor(message),
     });
-    const mood = moodFor(conversationKeyFor(message));
+    const mood = moodFor(conversationKeyFor(message), '', deltas);
     try {
       const result = await runner.runTurn(
         conversationKeyFor(message),
@@ -5662,7 +5747,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         }));
         return;
       }
-      const body = composeReply(result, null, { decision: turnDecision });
+      const body = composeReply(result, null, { decision: turnDecision, deltas });
       await sendChunked(message, body);
       log.info(`数值扫描：已播报（长度 ${body.length}）`);
     } catch (err) {
@@ -5719,7 +5804,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {object} message 触发它的那条消息(被动回复要用它的 msg_id)
    * @param {number} amount 桥读出来的真实金额
    */
-  async function sendWalletLine(message, amount) {
+  async function sendWalletLine(message, amount, deltas = []) {
     const fallback = () => sendChunked(
       message,
       amount < MONEY_POOR
@@ -5729,7 +5814,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     const conversationKey = conversationKeyFor(message);
     // F2 反射轮固定口径:钱包回话是桥内功能,不继承用户上一轮的任务。
     const turnDecision = reflexTurnDecision('wallet', { conversation: conversationKey });
-    const mood = moodFor(conversationKey);
+    const mood = moodFor(conversationKey, '', deltas);
     try {
       const result = await runner.runTurn(
         conversationKey,
@@ -5747,7 +5832,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         await fallback();
         return;
       }
-      const body = composeReply(result, null, { decision: turnDecision });
+      const body = composeReply(result, null, { decision: turnDecision, deltas });
       await sendChunked(message, body);
       log.info(`钱包：已回话（${CURRENCY.name} ${amount}，长度 ${body.length}）`);
     } catch (err) {
@@ -6697,7 +6782,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *    可以接受 —— 它防的是"同一句话连发刷数值",而不是账本准确性。
    */
   const lastCompanyAt = new Map();
-  function settleCompany(message) {
+  function settleCompany(message, deltas = []) {
     const activity = detectCompany(message?.content ?? '');
     if (!activity) return;
     if (!config.policy.stats.enabled) return;
@@ -6717,7 +6802,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         { kind: 'company', activityId: activity.id, label: activity.label, line: activity.line },
         { sleep: config.policy.warmup.sleep },
       );
-      recordStatDeltas(event);
+      recordStatDeltas(event, deltas);
       log.info(
         `陪她做事：${activity.label} → ${CURRENCY.name} ${Math.round(stats.money)}、` +
         `心情 ${Math.round(stats.mood)}、体力 ${Math.round(stats.stamina)}`,
@@ -6756,7 +6841,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {object|null} message 触发这一轮的消息(正文用于判投喂)
    * @param {{hasImage?: boolean}} [options]
    */
-  function settleIntake(rawText, message, { hasImage = null } = {}) {
+  function settleIntake(rawText, message, { hasImage = null, deltas = [] } = {}) {
     if (!config.policy.stats.enabled) return rawText;
     const { intake, text: strippedText } = extractIntake(rawText);
     let text = strippedText;
@@ -6789,8 +6874,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       //    (心情/体力, **D99 起不含钱**)。只记前者的话,那一轮的回复末尾会少一截 ——
       //    而用户看的正是那行 `[…]`(D87/D97)。
       //    ⚠️ 同时也要看得见**饭钱**(自己吃的那顿是负的) —— 两笔合起来才是这一轮的全貌。
-      recordStatDeltas(event);
-      recordStatDeltas(fedEvent);
+      recordStatDeltas(event, deltas);
+      recordStatDeltas(fedEvent, deltas);
       log.info(
         `进食：${effective.food ?? '未知'} ${effective.kcal ?? '?'}kcal` +
         `（${source}${effective.paidBy === 'other' ? '，别人请的：免单' : '，她自己付钱'}）→ ` +
@@ -6823,6 +6908,17 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   }
 
   /**
+   * 规划阶段的装饰结果回调（T06 安全状态行）：只把「跳过」即时落成
+   * `[emoji] entry=… result=skipped reason=… count=0 source=none`；
+   * 「选中/保留」先不落，等发送/保存出口按真实送达结果落终态行（delivered/failed）。
+   * 没有固定入口的调用（旧直调/VM 切片）不传本回调，不产生状态行。
+   */
+  const reportEmojiOutcome = (outcome) => {
+    if (!outcome || outcome.result === 'selected') return;
+    logDecorationStatus(outcome, log);
+  };
+
+  /**
    * **普通发言该发几条短句**(1.106.2 / D174 起家;1.171.0 / D288 起**普及到所有普通口头发言**)。
    *
    * 用户 2026-10-10 的现场:她自己冒泡写了两句(64 字),`truncateForMood()` 按情绪上限
@@ -6841,15 +6937,24 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {string} text
    * @param {object|null} moodDecision 情绪决策(`maxChars` 在这里面;可空)
    * @param {{label?: string, preserveFormatting?: boolean, decision?: object|null,
-   *          emojiPolicy?: 'legacy'|'library', emojiSessionKey?: string,
-   *          onEmojiPlanned?: ((info: {lineIndex: number, glyph: string, id: string, affect: string}) => void)|null}} [options]
+   *          emojiPolicy?: 'library'|'none', emojiSessionKey?: string,
+   *          initialSeq?: number, spokenText?: string, deliveryLimit?: number, emojiEntry?: string,
+   *          onEmojiOutcome?: ((outcome: {entry: string|null, result: 'selected'|'skipped', reason: string,
+   *            count: 0, source: 'auto'|'written'|'kaomoji'|'none'}) => void)|null,
+   *          onEmojiPlanned?: ((info: object) => void)|null}} [options]
    *   `label` = 日志前缀;`decision` = **本轮不可变决策(F2)** —— 有它时保真开关只读
    *   `decision.outputPolicy.preserveFormatting`,不再接受调用方各自重判;
    *   `preserveFormatting` 只留给旧直调/旧切片(与 `decision` 二选一)。
    *   保真的含义:整条原样交付,不做口语分句与标点清理 —— 代码缩进、JSON 冒号、
    *   命令分号必须留着(长文由 `sendChunked` 按平台上限切块,那是传输,不改语法)。
-   *   `emojiPolicy` = **显式**区分两条路(2026-12-11):`'legacy'`(默认)= 旧 40 池随机单发,
-   *   未迁移入口一字不变;`'library'` = 真库候选 + 语气匹配 + 贴最后一条末尾,**只有迁移入口传**。
+   *   `emojiPolicy`：**只有显式 `'library'`** 走真库 + 展示层同一准入；**默认与任何未知/
+   *   旧值（含旧 `'legacy'`）一律按保守 `'none'`**：只分条，不自动追加、不随机、不回退旧池。
+   *   `emojiEntry`：状态行固定入口枚举（见 `spoken-emoji.js` 的 `DECORATION_ENTRIES`），
+   *   不参与选型；只原样进状态行/plannedEmoji 元数据。
+   *   `onEmojiOutcome`：每轮规划最多回调一次（无回调的旧直调/VM 切片不产生状态行）：
+   *   选中/保留 → `result:'selected'`（终态行由发送/保存出口按真实送达结果落）；
+   *   跳过 → `result:'skipped'`，`reason` 必为 `DECORATION_REASONS` 固定码。
+   *   `spokenText` 来自 composeReplyParts，只含协议结算后的台词。纯台词直调默认用 text。
    *   `emojiSessionKey` = `'library'` 路的"最近用过"环键(bot × 会话);
    *   `onEmojiPlanned` = 真的贴上了一枚时回调(**不记账** —— 记账要等那一条真的发出去)。
    * @returns {string[]} 每一段单独发一条消息
@@ -6858,92 +6963,102 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     label = '发言',
     preserveFormatting = false,
     decision = null,
-    emojiPolicy = 'legacy',
+    emojiPolicy = 'none',
     emojiSessionKey = '',
+    initialSeq = 0,
+    spokenText = text,
+    deliveryLimit = 0,
+    emojiEntry = null,
+    onEmojiOutcome = null,
     onEmojiPlanned = null,
   } = {}) {
-    if (!config.policy.spoken.enabled) return [text];
-    // **F2**:入口决策在时,它是保真开关的唯一来源(不再各处 outputPolicyFor(turnModeFor(...)))。
-    const preserve = decision && decision.outputPolicy
-      ? decision.outputPolicy.preserveFormatting === true
-      : preserveFormatting;
-    if (preserve) {
-      // **P2 任务轮交付**:按**整行**预分组(与出站 chunkText 同一个上限,D159)——
-      // 边界只落在原本的换行上,代码缩进/JSON/命令一个字符不动;
-      // 条数超被动槽由 sendSpokenLines 既有的"超限转主动"(D289)兜底。
-      const whole = String(text ?? '');
-      const groups = groupLinesForDelivery(whole, config.policy.maxChars);
-      if (groups.length > 1 || whole.length > config.policy.spoken.maxChars) {
-        log.info(`${label}：任务口径，整行分组保真交付（${whole.length} 字 → ${groups.length} 条，每条上限 ${config.policy.maxChars}）`);
-      }
-      return groups;
-    }
-    const maxChars = Number(moodDecision?.maxChars) > 0 ? Number(moodDecision.maxChars) : config.policy.spoken.maxChars;
-    // 风格包(S1):拆条关=整条交付;否则按包上限/标点策略分条;任务保真已在上面返回。
-    const style = config.policy.style?.pack;
+    // T06 状态行：只回调固定字段；规划/回调失败绝不能打断发送。
+    const reportOutcome = (result, reason, decoration = null) => {
+      if (typeof onEmojiOutcome !== 'function') return;
+      try {
+        onEmojiOutcome({
+          entry: emojiEntry, result, reason, count: 0,
+          source: decoration === null ? 'none' : decorationStatusSource(decoration),
+        });
+      } catch { /* 状态行失败不打断发送 */ }
+    };
+    const policy = emojiPolicy === 'library' ? 'library' : 'none';
     const whole = String(text ?? '');
-    if (style?.split?.enabled === false) return whole.trim() === '' ? [] : [whole];
-    const lines = splitSpokenLines(text, {
-      maxChars,
-      maxLines: Math.min(MAX_PASSIVE_SEQ, style?.split?.maxLinesPerTurn ?? MAX_PASSIVE_SEQ),
+    const role = String(spokenText ?? '');
+    const tail = whole === role ? '' : whole.slice(role.length).replace(/^\n/u, '');
+    const style = config.policy.style?.pack;
+    const enabled = config.policy.spoken.enabled;
+    const preserve = decision?.outputPolicy ? decision.outputPolicy.preserveFormatting === true : preserveFormatting;
+    // 来信的结构信号只要求保持排版；chat 与旧无决策直调仍走原展示/抑制路径。
+    // T07H：非 chat（task/knowledge/其他保真轮）不再整条旁路展示层——见下方分支。
+    const verbatim = preserve && decision?.mode !== 'chat';
+    const single = !enabled || preserve || style?.split?.enabled === false;
+    const maxChars = Number(moodDecision?.maxChars) > 0 ? Number(moodDecision.maxChars) : config.policy.spoken.maxChars;
+    const maxLines = Math.min(MAX_PASSIVE_SEQ, style?.split?.maxLinesPerTurn ?? MAX_PASSIVE_SEQ);
+    const split = single ? value => value.trim() ? [value] : [] : value => splitSpokenLines(value, {
+      maxChars, maxLines,
     }, style?.punctuation?.preserve === true);
-    if (lines.length > 1) {
-      log.info(
-        `${label}：按短句分 ${lines.length} 条发（${text.length} 字 → ` +
-        `${lines.map((one) => one.length).join('+')}，每段上限 ${maxChars}）`,
-      );
-    } else if (text.length > maxChars) {
-      log.info(
-        `${label}：只有一句、切不动（${text.length} 字 > 每段上限 ${maxChars}）` +
-        '—— 整句照发，不砍尾巴',
-      );
-    }
-    // **emoji**(2026-12-11 起两条路,靠**显式参数**区分,不许按入口猜):
-    if (emojiPolicy === 'library') {
-      // 迁移入口(本轮只有「QQ 群 @ 答话」一条):真库候选 + 语气匹配 + 贴最后一条末尾。
-      // 闸门全过才发;任何一条不满足就**安静地不发** —— 绝不回退旧 40 池随机抽。
-      const gatesOk = config.policy.spoken.emojiLibrary !== false
-        && decision?.outputPolicy?.allowEmoji === true
-        && decision?.mode === 'chat'
-        && decision?.noteGates?.includeMoodLength === true;
-      if (!gatesOk) return lines;
-      const picked = chooseLibraryEmoji({
-        text: whole,
-        snapshot: emojiLibraryStore.effective(),
-        chance: style?.emoji?.enabled === false
-          ? 0
-          : Math.min(config.policy.spoken.emojiChance, style?.emoji?.chanceMax ?? 1),
-        recent: recentLibraryEmoji(emojiSessionKey),
+    const blocked = !enabled ? 'spoken_disabled' : policy === 'none' ? 'policy_none'
+      : initialSeq >= MAX_PASSIVE_SEQ ? 'passive_full' : preserve ? (!decision ? 'decision_missing'
+        : decision.mode !== 'chat' ? 'mode_not_chat' : decision.outputPolicy.allowEmoji !== true
+          ? 'emoji_not_allowed' : 'format_preserved') : null;
+    const hasEmojiSession = Boolean(emojiSessionKey?.trim());
+    const selectable = !blocked && hasEmojiSession;
+    const tailLines = tail ? tail.split('\n') : [];
+    let display;
+    if (verbatim) {
+      // T07H：非 chat 保真轮只抑制明确的自写装饰（不抽取、不自动追加、不改排版）。
+      // 真实代码/引用/行内代码/URL/排版与不确定内容原样保留；无装饰时与旧 verbatim 逐字一致。
+      // 旧无决策直调（decision=null）无 new-policy 口径，保持原样。
+      const cleaned = decision && decision.mode !== 'chat' ? suppressWrittenDecorations(role).text : role;
+      const lines = groupLinesForDelivery(cleaned, config.policy.maxChars);
+      display = { displayLines: lines, semanticLines: lines };
+    } else if (!decision && policy === 'none') {
+      // 无决策的旧直调只保留既有排版。
+      const lines = preserve ? groupLinesForDelivery(role, config.policy.maxChars) : split(role);
+      display = { displayLines: lines, semanticLines: lines };
+    } else {
+      // 封顶时尾行与台词共用最后一条。仍需抑制自写装饰，不能让尾行进入分类或分条。
+      const capped = !single && tail && split(role).length + tailLines.length > maxLines;
+      display = planDisplayDecoration({
+        text: role, split, decision, moodDecision, style,
+        auto: selectable && !single && !capped,
+        suppress: Boolean(blocked || capped),
+        snapshot: selectable ? emojiLibraryStore.effective() : null,
+        libraryEnabled: selectable && config.policy.spoken.emojiLibrary !== false,
+        chance: config.policy.spoken.emojiChance,
+        recent: selectable ? emojiLedger.recentForSelection(emojiSessionKey) : [],
+        maxChars, platformMaxChars: deliveryLimit > 0
+          ? Math.min(deliveryLimit, config.policy.maxChars || Infinity) : config.policy.maxChars,
       });
-      if (picked === null) return lines;
-      const decorated = emojiLineFor(lines, picked.glyph, {
-        maxChars,
-        platformMaxChars: config.policy.maxChars,
+    }
+    const lines = display.displayLines.slice();
+    const roleLines = lines.slice();
+    const semanticLines = display.semanticLines;
+    // 网页单行有额外保存上限。合并前为全部程序尾行核算空间，放不下就独立保存。
+    // 角色台词的分条上限不变，QQ 没有额外保存上限。
+    const separateTail = deliveryLimit > 0 && tail && lines.length
+      && lines.at(-1).length + 1 + tail.length > deliveryLimit;
+    for (const line of tailLines) {
+      if (!separateTail && lines.length && (single || lines.length >= maxLines)) lines[lines.length - 1] += '\n' + line;
+      else lines.push(line);
+    }
+    const reason = blocked ?? display.reason ?? (single
+      ? style?.emoji?.enabled === false ? 'style_disabled' : 'auto_disabled'
+      : hasEmojiSession ? 'body_blocked' : 'library_off');
+    try {
+      if (!blocked && (display.reason || (!role && policy === 'library'))) log.debug('[emoji] reason=' + reason);
+      if (lines.length > 1) log.info(label + '：按短句分 ' + lines.length + ' 条发（' + whole.length + ' 字）');
+    } catch { /* 诊断不改变展示结果 */ }
+    // 尾行和保护段也携带原行，发送端据此交付角色语义并保留排版。
+    if (display.decoration || tail || display.preserveLayout || verbatim) {
+      onEmojiPlanned?.({
+        kind: 'none', ...display.decoration, lineIndex: display.lineIndex ?? -1,
+        target: display.target, roleLines, semanticLines, sessionKey: emojiSessionKey, reason, entry: emojiEntry,
       });
-      if (decorated === null) {
-        log.info(`${label}：语气=${picked.affect} 选到 ${picked.glyph}，但最后一条贴不下（代码/链接/引用/超上限）—— 放弃这一枚`);
-        return lines;
-      }
-      lines[lines.length - 1] = decorated;
-      // **不记账**:那一条真的发出去之后,由调用方的送达回调记(发送失败/被跳过都不记)。
-      onEmojiPlanned?.({ lineIndex: lines.length - 1, glyph: picked.glyph, id: picked.id, affect: picked.affect });
-      log.info(`${label}：按语气（${picked.affect}）贴一枚 ${picked.glyph} 到第 ${lines.length}/${lines.length} 条末尾`);
-      return lines;
     }
-    // **emoji 单发**(1.171.2 / D290):概率 = **min(实例 QQBOT_SPOKEN_EMOJI_CHANCE, 风格包上限)**;
-    // 风格包 emoji.enabled=false = 0(一律不插)。命中就在段间插一条(不在第一条之前)。
-    const emoji = maybeSpokenEmoji({
-      chance: style?.emoji?.enabled === false
-        ? 0
-        : Math.min(config.policy.spoken.emojiChance, style?.emoji?.chanceMax ?? 1),
-      recent: recentSpokenEmoji,
-    });
-    if (emoji !== null && lines.length > 0) {
-      recentSpokenEmoji = [emoji, ...recentSpokenEmoji].slice(0, 3);
-      const at = Math.min(1 + Math.floor(Math.random() * lines.length), lines.length);
-      lines.splice(at, 0, emoji);
-      log.info(`${label}：插一条 emoji 单发（第 ${at + 1}/${lines.length} 条）`);
-    }
+    if (display.decoration) reportOutcome('selected', reason, display.decoration);
+    else reportOutcome('skipped', reason);
     return lines;
   }
 
@@ -6982,7 +7097,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * ⚠️ 节拍:`spokenLineGap`(按待发那条长度算);`typing` 只抖**第一条**。
    * @returns {Promise<number>} 发出去几条
    */
-  async function sendSpokenLines(message, lines, { typing = false, passiveFallback, initialSeq = 0 } = {}) {
+  async function sendSpokenLines(message, lines, { typing = false, passiveFallback, initialSeq = 0, plannedEmoji } = {}) {
     const passive = message?.messageId !== undefined && message?.messageId !== null;
     // 2026-11-24：本轮前面若有工具已经用掉被动槽位（搜本清单/搜图回执），这里必须
     // 从同一计数接着发，否则会撞在 seq=1 上。`initialSeq` = 工具侧回报的已用槽位数。
@@ -6990,41 +7105,54 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     let sent = 0;
     let failed = 0;
     let warnedOverflow = false;
+    let firstDelivered = false;
+    const warnOverflow = () => {
+      if (warnedOverflow) return;
+      warnedOverflow = true;
+      logDelivery('warn', `发言分条超出被动回复上限（${MAX_PASSIVE_SEQ} 条），余下的改走主动消息（吃配额）`);
+    };
     for (const [index, line] of (lines ?? []).entries()) {
       if (passiveFallback?.stopped || message.__floorCancelled?.()) break;
       if (index > 0) await spokenLineGap(line);
       // 被动名额用完 → 剩下的段转主动(咏唱技能 D86"六句全发"同款);首溢出记一次 warn
       const active = passive && passiveSeq >= MAX_PASSIVE_SEQ;
-      if (active && !warnedOverflow) {
-        warnedOverflow = true;
-        log.warn(`发言分条超出被动回复上限（${MAX_PASSIVE_SEQ} 条），余下的改走主动消息（吃配额）`);
-      }
+      if (active) warnOverflow();
       try {
+        let spoke = false;
+        const target = plannedEmoji?.lineIndex === index ? plannedEmoji : null;
         const used = await sendChunked(message, line, {
           typing: typing && index === 0, startSeq: passiveSeq, active, passiveFallback,
+          plannedGlyph: target?.glyph, target: target?.target, isFace: target?.kind === 'kaomoji',
+          roleLine: plannedEmoji?.roleLines ? plannedEmoji.roleLines[index] ?? '' : undefined,
+          onOverflow: warnOverflow,
+          // 块成功就推进，后续块抛错也不会退回旧序号。
+          onPassiveSent: (seq) => { passiveSeq = seq; },
+          onChunkSent: (semantic) => {
+            if (!semantic.trim()) return;
+            if (!spoke) { sent++; spoke = true; }
+            if (firstDelivered) return;
+            firstDelivered = true;
+            message.__onFirstDelivered?.();
+          },
         });
-        if ((passiveFallback || message.scene === 'group') && !used) continue;
-        if (passive && !active) {
-          // 整段被剥空时 `sendChunked` 返回 undefined —— 什么都没发,**不占** seq 槽位
-          if (used !== undefined) passiveSeq += used;
-        }
-        sent += 1;
-        // **第一条真的送达就通知调用方**(D356 复验 P1-B):可靠实发账不能等全部分条发完 ——
-        // 分条间可能收到追问，不能等整轮结束才建立续接关系。
-        if (sent === 1) message?.__onFirstDelivered?.();
-        // **这一条真的送达**(2026-12-11):迁移入口靠它给"含 emoji 那一条"记账 ——
-        // 发送失败 / 被跳过 / 被限流都走不到这里,所以"没发出去"永远不会被记成"用过"。
-        const deliveredChunks = typeof used === 'number' ? used : Number(used?.sent ?? 0);
-        if (deliveredChunks > 0) message?.__onSpokenLineDelivered?.(index);
+        if (!used?.sent || !used.complete) continue;
+        message.__onSpokenLineDelivered?.(index, used.deliveredGlyph);
       } catch (err) {
         failed += 1;
-        log.warn(`发言分条：第 ${index + 1}/${lines?.length ?? '?'} 段发送失败（继续发下一段）: ${describeError(err)}`);
+        try {
+          log.warn(`发言分条：第 ${index + 1}/${lines?.length ?? '?'} 段发送失败（继续发下一段）: ${describeError(err)}`);
+        } catch { /* 诊断日志不可用不打断后续分段 */ }
       }
     }
     if (failed > 0) {
-      log.warn(`发言分条：${failed}/${lines?.length ?? '?'} 段没发出去（已发的段不重发）`);
+      logDelivery('warn', `发言分条：${failed}/${lines?.length ?? '?'} 段没发出去（已发的段不重发）`);
     }
     return sent;
+  }
+
+  // 传输和记账只依赖交付回执。包括回退、留痕失败在内的诊断都不能改变发送流程。
+  function logDelivery(level, line) {
+    try { log[level](line); } catch { /* 日志后端不可用不改变实发结果 */ }
   }
 
   /**
@@ -7035,12 +7163,59 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * （40034105）就会整段静默丢。这里宁可**不追发这段文字**，也不让它无声消失：
    * 工具结果已经发到群里，用户看得到，日志里留一条 warn 便于事后核对。
    */
-  async function sendFinalReplyAfterTools(message, lines, { typing = false, passiveFallback, initialSeq = 0 } = {}) {
+  async function sendFinalReplyAfterTools(message, lines, {
+    typing = false, passiveFallback, initialSeq = 0, plannedEmoji, superseded,
+  } = {}) {
     if (Number.isSafeInteger(initialSeq) && initialSeq >= MAX_PASSIVE_SEQ) {
-      log.warn(`工具已用满被动回复槽位（${initialSeq}/${MAX_PASSIVE_SEQ}），本轮文字回复省略（避免转主动被拒后静默丢）`);
+      logDelivery('warn', `工具已用满被动回复槽位（${initialSeq}/${MAX_PASSIVE_SEQ}），本轮文字回复省略（避免转主动被拒后静默丢）`);
       return 0;
     }
-    return sendSpokenLines(message, lines, { typing, passiveFallback, initialSeq });
+    const options = { typing, passiveFallback, initialSeq, plannedEmoji };
+    const planned = plannedEmoji && plannedEmoji.kind !== 'none' ? plannedEmoji : null;
+    // 本轮没有保留装饰：直接分条发送；skipped 状态行已在规划阶段由 reportEmojiOutcome 落过。
+    if (!planned) return sendSpokenLines(message, lines, options);
+    // 规划已保留的装饰（自动/自写 Emoji、获准颜文字）在这里统一确认送达并落终态状态行：
+    // delivered=目标行真的送出（count=1）；failed=取消/作废/发送失败（count=0，source 保留原计划来源）。
+    // 获准颜文字不写 Emoji recent（没有 reserve），但仍按目标行是否送出落状态行。
+    const { sessionKey, glyph, lineIndex, kind } = planned;
+    const isKaomoji = kind === 'kaomoji';
+    const finish = isKaomoji ? () => {} : emojiLedger.reserve(sessionKey, glyph);
+    const prior = message.__onSpokenLineDelivered;
+    let targetDelivered = false;
+    let logged = false;
+    const emitOutcome = (failureReason) => {
+      if (logged) return;
+      logged = true;
+      try {
+        logDecorationStatus({
+          entry: planned.entry,
+          result: targetDelivered ? 'delivered' : 'failed',
+          reason: targetDelivered ? planned.reason : failureReason,
+          count: targetDelivered ? 1 : 0,
+          source: decorationStatusSource(planned),
+        }, log);
+      } catch { /* 状态行失败不打断发送 */ }
+    };
+    try {
+      message.__onSpokenLineDelivered = (index, deliveredGlyph) => {
+        if (index === lineIndex && deliveredGlyph === glyph && !message.__floorCancelled?.() && !superseded?.()) {
+          targetDelivered = isKaomoji || finish(true) === true;
+        }
+        prior?.(index, deliveredGlyph);
+      };
+      const sent = await sendSpokenLines(message, lines, options);
+      emitOutcome(message.__floorCancelled?.() || superseded?.() ? 'cancelled' : 'send_failed');
+      return sent;
+    } catch (err) {
+      emitOutcome(message.__floorCancelled?.() || superseded?.() ? 'cancelled' : 'send_failed');
+      throw err;
+    } finally {
+      finish(false);
+      if (prior) message.__onSpokenLineDelivered = prior;
+      else delete message.__onSpokenLineDelivered;
+      // 兜底：任何提前返回/异常路径也恰好落一行终态（已落过则 no-op）。
+      emitOutcome(message.__floorCancelled?.() || superseded?.() ? 'cancelled' : 'send_failed');
+    }
   }
 
   /**
@@ -7061,7 +7236,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
   async function applyTypingJitter(length = 0) {
     const delay = rollTypingDelay(config.policy.replyJitterMs);
     if (delay <= 0) return;
-    log.info(`打字抖动：${(delay / 1000).toFixed(1)}s 后发出（回复 ${length} 字）`);
+    logDelivery('info', `打字抖动：${(delay / 1000).toFixed(1)}s 后发出（回复 ${length} 字）`);
     await new Promise((resolve) => {
       const timer = setTimeout(resolve, delay);
       // 不 unref:这一段是"等它"本身,不是可以随事件循环空掉的后台计时器 ——
@@ -7075,12 +7250,16 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *
    * @param {object} message
    * @param {string} text
-   * @param {{typing?: boolean}} [options]
+   * @param {{typing?: boolean, startSeq?: number, active?: boolean, passiveFallback?: object,
+   *   onPassiveSent?: (seq: number) => void, plannedGlyph?: string|null, target?: object, isFace?: boolean, roleLine?: string,
+   *   onChunkSent?: () => void, onOverflow?: () => void}} [options]
+   *   传 onChunkSent 时返回逐行交付结果；仅传 onPassiveSent 时仍返回 {sent}。
    *   `typing: true` = 这是一次**回复**(而不是即时通知),发出之前先掷一段"打字抖动"
    *   (2026-09-30)。见下面 `applyTypingJitter` 的理由。
    */
   async function sendChunked(message, text, {
     typing = false, startSeq = 0, active = false, passiveFallback, onPassiveSent,
+    plannedGlyph = null, target = null, isFace = false, roleLine, onChunkSent, onOverflow,
   } = {}) {
     // Strip mentions and speaker labels before measuring, so an "@某人" prefix
     // cannot push a chunk over the limit or ping someone, and so a model-written
@@ -7089,26 +7268,76 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // ⚠️ 1.167.4 / D273:模型偶尔把原生工具协议标记当正文吐出来(`<｜｜DSML｜｜…>`),
     //    `sanitizeOutgoingText()` 会剥掉它;这里额外**留一条 warn** —— 只剥不记的话,
     //    下一次群里再出现乱码,日志里查无可查(与 1.167.3「挡住时不记」同族)。
-    const before = String(text ?? '');
-    const leaked = hasLeakedControlMarkup(before);
-    if (leaked) {
-      const after = stripLeakedControlMarkup(before);
-      log.warn(
-        `出站剥掉了模型泄漏的协议标记（${before.length} → ${after.length} 字）` +
-        '—— 整条只剩标记时这一条不发',
-      );
+    // 规划提供原行和精确区间。用唯一占位跟踪清理后的目标，不能借用引文中的同字形。
+    const raw = String(text ?? '');
+    const role = roleLine === undefined ? raw : raw.startsWith(roleLine) ? roleLine : raw;
+    const suffix = raw.slice(role.length);
+    const names = outgoingNameLabels();
+    const sanitize = value => {
+      const cleaned = sanitizeOutgoingText(value, { names });
+      // 只恢复纯空白差异。发生提及、标签、协议清理时始终采用安全清理结果。
+      return roleLine !== undefined && cleaned && value.replace(/[ \t]+$/gm, '').trim() === cleaned
+        ? value : cleaned;
+    };
+    if (hasLeakedControlMarkup(raw)) {
+      logDelivery('warn', '出站剥掉了模型泄漏的协议标记，整条只剩标记时不发');
     }
-    const sanitized = sanitizeOutgoingText(before, { names: outgoingNameLabels() });
-    // Then give a trailing kaomoji its own line when the current one is wide
-    // enough that QQ would wrap it in half (see `breakBeforeKaomoji`).
-    const cleaned = breakBeforeKaomoji(sanitized, { maxWidth: config.policy.style.kaomojiBreakWidth });
-    if (cleaned === '') {
-      log.warn('回复在剥离 @ / 名字前缀 / 泄漏的协议标记之后为空，已跳过发送');
-      return;
+    let visible = sanitize(role);
+    let start = -1;
+    let deliveredGlyph = null;
+    if (target && plannedGlyph && target.line === role
+        && role.slice(target.start, target.end) === plannedGlyph) {
+      let mark = '\uE002';
+      while (raw.includes(mark)) mark = String.fromCodePoint(mark.codePointAt(0) + 1);
+      const prefix = role.slice(0, target.start);
+      const rest = role.slice(target.end);
+      const marked = sanitize(prefix + mark + rest);
+      const at = marked.indexOf(mark);
+      const plain = sanitize(prefix + rest);
+      visible = plain;
+      if (!/^[\s。！？!?；;，,、…~～.]*$/u.test(plain) && at >= 0) {
+        const before = marked.slice(0, at);
+        const after = marked.slice(at + mark.length);
+        const head = !after && !isFace ? before.trimEnd() : before;
+        const rendered = head + plannedGlyph + after;
+        // 排版只作用于确切目标所在行，前面的引用或代码即使以同字形结束也不能改动。
+        const lineStart = head.lastIndexOf('\n') + 1;
+        const formatted = isFace && !after
+          ? rendered.slice(0, lineStart) + breakBeforeKaomoji(rendered.slice(lineStart), {
+            maxWidth: config.policy.style.kaomojiBreakWidth,
+          }) : rendered;
+        const offset = formatted.length - after.length - plannedGlyph.length;
+        if (formatted.slice(offset, offset + plannedGlyph.length) === plannedGlyph
+            && (!(config.policy.maxChars > 0) || formatted.length <= config.policy.maxChars)) {
+          visible = formatted;
+          deliveredGlyph = plannedGlyph;
+          start = offset;
+        }
+      } else if (/^[\s。！？!?；;，,、…~～.]*$/u.test(plain)) visible = '';
+    } else if (!plannedGlyph && roleLine === undefined) {
+      visible = breakBeforeKaomoji(visible, { maxWidth: config.policy.style.kaomojiBreakWidth });
     }
-
+    const tail = suffix ? sanitize(suffix.replace(/^\n/u, '')) : '';
+    const cleaned = [visible, tail].filter(Boolean).join('\n');
+    if (!cleaned) return;
     const chunks = chunkText(cleaned, config.policy.maxChars);
-    if (chunks.length > 5) log.warn(`回复被切成 ${chunks.length} 条，考虑调大 QQBOT_MAX_CHARS`);
+    if (chunks.length > 5) logDelivery('warn', `回复被切成 ${chunks.length} 条，考虑调大 QQBOT_MAX_CHARS`);
+
+    // 只对真实出站块做区间投影。chunkText 仅可能跳过切口处的换行，绝不借后块补语义。
+    let cursor = 0;
+    let targetChunk = -1;
+    const semantics = chunks.map((chunk, index) => {
+      const from = cleaned.indexOf(chunk, cursor);
+      if (from < 0) return '';
+      cursor = from + chunk.length;
+      let value = chunk.slice(0, Math.max(0, visible.length - from));
+      const at = start - from;
+      if (deliveredGlyph && at >= 0 && value.slice(at, at + deliveredGlyph.length) === deliveredGlyph) {
+        value = (value.slice(0, at) + value.slice(at + deliveredGlyph.length)).trimEnd();
+        if (!/^[\s。！？!?；;，,、…~～.]*$/u.test(value)) targetChunk = index;
+      }
+      return value;
+    });
 
     // 「打字抖动」放在**这里**(而不是模型调用之前)是有判据的:模型那段实测本来就
     // 要 1.9s(中位),等它答完再按消息长度抖,才是"人在打字"的形状 ——
@@ -7118,11 +7347,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
     let sent = 0;
     let lastKind = 'active'; // 最后一条实际发出的形态
+    let passiveSeq = startSeq;
+    let overflowWarned = false;
     for (const [index, chunk] of chunks.entries()) {
       if (message.__floorCancelled?.()) break;
       if (passiveFallback?.usingPassive && passiveFallback.seq >= MAX_PASSIVE_SEQ) {
         passiveFallback.stopped = true;
-        log.warn(`文字点名：被动回复槽位已用完（${MAX_PASSIVE_SEQ} 条），余下不发`);
+        logDelivery('warn', `文字点名：被动回复槽位已用完（${MAX_PASSIVE_SEQ} 条），余下不发`);
         break;
       }
       const send = message.scene === 'c2c'
@@ -7132,8 +7363,14 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       //    因为 transcript 与 memory.db 存的都是 `planSpokenLines()` 之前的模型原文
       //    (2026-10-10 现场:64 字被砍成 28 字,只看 transcript 的人会以为整段都发了)。
       // `startSeq` 接续同一个 msg_id 下的槽位；JM 文本按块上报，所以也在块边界封顶。
-      const normalSeq = startSeq + index + 1;
-      const useActive = active || !message.messageId || (onPassiveSent && normalSeq > MAX_PASSIVE_SEQ);
+      const normalSeq = passiveSeq + 1;
+      const overflow = !active && message.messageId && normalSeq > MAX_PASSIVE_SEQ;
+      if (overflow && !overflowWarned) {
+        overflowWarned = true;
+        if (onOverflow) onOverflow();
+        else logDelivery('warn', '单条切块超出被动回复上限，余下改走主动消息');
+      }
+      const useActive = active || !message.messageId || overflow;
       let sentKind = useActive ? 'active' : 'passive';
       let sentBody;
       const sendUsingTrigger = async () => {
@@ -7159,11 +7396,11 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         } catch (err) {
           if (message.__floorCancelled?.()) break;
           if (passiveFallback && sentKind === 'active' && String(err?.code) === '40034105') {
-            log.info('文字点名：QQ 拒绝主动回复（40034105），改用原消息被动回复');
+            logDelivery('info', '文字点名：QQ 拒绝主动回复（40034105），改用原消息被动回复');
             passiveFallback.usingPassive = true;
             sentBody = await sendUsingTrigger();
           } else if (err.passiveExpired) {
-            log.warn(`被动回复窗口已失效（code=${err.code}），改用主动消息`);
+            logDelivery('warn', `被动回复窗口已失效（code=${err.code}），改用主动消息`);
             sentKind = 'active';
             sentBody = await send(message.targetId, { content: chunk });
           } else {
@@ -7172,9 +7409,14 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         }
       }
       sent += 1;
-      message.__onChunkDelivered?.(chunk);
+      if (sentKind === 'passive') {
+        passiveSeq = passiveFallback?.usingPassive ? passiveFallback.seq : normalSeq;
+        onPassiveSent?.(passiveSeq);
+      }
+      const semanticChunk = semantics[index];
+      if (semanticChunk.trim()) message.__onChunkDelivered?.(semanticChunk);
+      onChunkSent?.(semanticChunk);
       if (passiveFallback) passiveFallback.delivered += 1;
-      if (sentKind === 'passive') onPassiveSent?.(normalSeq);
       // F2:平台回了消息 id → 记成"她刚说的那条"。「可信回复关系」用它:
       // 下一条显式引用这条 = 同一段交流里的追问(引用上一轮触发消息也算)。
       const outboundId = sentBody && typeof sentBody === 'object'
@@ -7209,7 +7451,9 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         });
       } catch (err) {
         // 留痕失败**不许影响发送** —— 它是"看得见"那一层,和位置事实同一条纪律。
-        log.warn(`出站留痕失败（不影响这条消息）: ${describeError(err)}`);
+        try {
+          log.warn(`出站留痕失败（不影响这条消息）: ${describeError(err)}`);
+        } catch { /* 诊断日志不可用不影响已送达的消息 */ }
       }
     }
 
@@ -7221,8 +7465,14 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // console,排查「回话到底发没发出去」时缺指纹(1.197.0 现场:「没登记」回话有没有发出去
     // 只能靠对照项推断)。一行咽喉留痕;答话路径的「已回复会话」是业务语义,二者不冲突。
     const sentChars = sent === chunks.length ? cleaned.length : chunks.slice(0, sent).join('').length;
-    log.info(`出站：已发 ${sent} 条（${sentChars} 字，${lastKind}）→ ${String(message.targetId ?? '').slice(0, 8)}`);
+    try {
+      log.info(`出站：已发 ${sent} 条（${sentChars} 字，${lastKind}）→ ${String(message.targetId ?? '').slice(0, 8)}`);
+    } catch { /* 成功日志后端不可用不能把已送达改成失败 */ }
     // JM 逐块记被动槽位，其他调用方保留返回条数的接口。
+    if (onChunkSent) return {
+      sent, complete: sent === chunks.length,
+      deliveredGlyph: targetChunk >= 0 && targetChunk < sent ? deliveredGlyph : null,
+    };
     return onPassiveSent ? { sent } : sent;
   }
 
@@ -7280,12 +7530,12 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // 放完**真的掉数值**(体力 −20、魔力 −55):这就是"咏唱技能一天放不出第二发"的机制。
     // ⚠️ **数值先结算、再发送**:结束词后面要挂这一发的代价(`[体力-20 魔力-55]`)。
     // ⚠️ 先清空收集:这一轮前面还有"被搭话 +2 魔力",但那对读者没意义(D87)。
-    turnStatDeltas = [];
+    const deltas = [];
     try {
       const { stats: after, event } = stateStore.applyInteraction('explosion', Date.now(), {
         sleep: config.policy.warmup.sleep,
       });
-      recordStatDeltas(event);
+      recordStatDeltas(event, deltas);
       if (event) {
         log.info(
           `${INFRA_CONTENT.skillName}的代价：体力${event.staminaDelta} → ${Math.round(after.stamina)}、` +
@@ -7297,8 +7547,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     }
     // 结束词后面挂上**这一发的代价**(`[体力-20 魔力-55]`)—— 也是用户要的那行(D87)。
     // ⚠️ 取值必须在**发送之前**:下面那串分段一旦开始发,增量就被消费掉了。
-    const costLine = statDeltaLine();
-    turnStatDeltas = [];
+    const costLine = statDeltaLine(deltas);
     // ⚠️ **一句一条消息,间隔 1 秒**(用户 2026-10-01 要的仪式感)。
     //
     // ⚠️ **被动回复的名额要留给结束词**(2026-10-01 现场,用户问"为啥有一次没放出来"):
@@ -7758,6 +8007,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *   (空文本 = 这一轮她没说话;`segments` 与 QQ 同一份规划,1.171.0 / D288)
    */
   async function runWebChatTurn(message) {
+    const deltas = [];
     // ⚠️ D329:网页私聊只有"已验证绑定"时才走 QQ 私聊那条会话线;其余保持原键。
     //    提示词里的"这一轮从网页来"仍由 `message.scene` 决定,不因并线而改口。
     const conversationKey = conversationKeyFor(message);
@@ -7768,7 +8018,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     const turnDecision = buildTurnDecision(message, conversationKey);
     await semaphore.acquire();
     try {
-      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest);
+      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest, deltas);
       // 网页聊天/房间这条路也吃梗库(同一个人换了个入口问同一句话,不该两副面孔)。
       const copypastaHit = copypastaFor(message);
       const turnFactList = turnFacts(message);
@@ -7792,10 +8042,17 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         log.info(`${label}：这一轮超时（她没说话）会话=${conversationKey}`);
         return { text: '', segments: [] };
       }
-      const body = String(result.text ?? '').trim();
+      // 空正文保持原网页口径（她没说话，不落占位、不算回复）；SILENT_TOKEN 等非空
+      // 文本仍按原行为进入协议结算，与 QQ 的 composeReplyParts 同一份。
+      if (String(result.text ?? '').trim() === '') {
+        log.info(`${label}：这一轮没有产生回复（她没说话）会话=${conversationKey}`);
+        return { text: '', segments: [] };
+      }
+      // T05:与 QQ 同一份协议结算与未装饰原文；展示层处理发生在分条/保存之前。
+      const { body, spokenText } = composeReplyParts(result, message, { decision: turnDecision, deltas });
       if (body !== '') {
         log.info(`${label}：已回复会话=${conversationKey} dsh=${runner.sessionIdFor(conversationKey)} 长度=${body.length}`);
-        // 与 QQ 走**同一个** recordTurn:记忆、成长、概念都在这一句里
+        // 与 QQ 走**同一个** recordTurn:记忆、成长、概念都在这一句里；写未装饰原文。
         recordTurn('mention', {
           conversationKey,
           scene: message.scene,
@@ -7804,10 +8061,56 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         });
       }
       // 1.171.0 / D288:网页聊天与 QQ **同一份**分条规划 —— 面板按段一泡一条地存。
-      // P1:网页也走同一份口径(通道不决定能力,只决定怎么显示)。
-      // F2:保真开关只读入口决策,交付时不再用 turnModeFor 重判。
-      const segments = planSpokenLines(body, mood, { label, decision: turnDecision });
-      return { text: body, segments };
+      // T05：网页迁到真库 + 展示层；会话键沿用入口已验证的 conversationKey（绑定后与
+      // QQ 私聊共用 recent，未绑定按玩家隔离）。保存成功前不确认记账。
+      let plannedEmoji = null;
+      const segments = planSpokenLines(body, mood, {
+        label,
+        decision: turnDecision,
+        emojiPolicy: 'library',
+        emojiSessionKey: conversationKey,
+        spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        deliveryLimit: webChatMaxChars,
+        emojiEntry: 'web',
+        onEmojiOutcome: reportEmojiOutcome,
+      }).map(limitWebChatText);
+      let delivery = null;
+      if (plannedEmoji && plannedEmoji.kind !== 'none' && plannedEmoji.glyph) {
+        const isKaomoji = plannedEmoji.kind === 'kaomoji';
+        const finish = isKaomoji || !plannedEmoji.sessionKey
+          ? () => {}
+          : emojiLedger.reserve(plannedEmoji.sessionKey, plannedEmoji.glyph);
+        let settled = false;
+        delivery = {
+          // 用属性箭头而不是方法简写：异步接缝扫描器把 `name(` 视为调用点。
+          // T06 终态状态行只在这里落一次：保存成功 confirm → delivered；未确认 release → failed(save_failed)。
+          lineIndex: plannedEmoji.lineIndex,
+          confirm: (savedLine) => {
+            const { target, glyph, lineIndex, semanticLines } = plannedEmoji;
+            if (settled || !target || !semanticLines[lineIndex]?.trim()
+                || savedLine !== segments[lineIndex] || savedLine.slice(target.start, target.end) !== glyph) return false;
+            if (!isKaomoji && finish(true) !== true) return false;
+            settled = true;
+            logDecorationStatus({
+              entry: 'web', result: 'delivered', reason: plannedEmoji.reason,
+              count: 1, source: decorationStatusSource(plannedEmoji),
+            }, log);
+            return true;
+          },
+          release: () => {
+            if (settled) return;
+            settled = true;
+            finish(false);
+            logDecorationStatus({
+              entry: 'web', result: 'failed', reason: 'save_failed',
+              count: 0, source: decorationStatusSource(plannedEmoji),
+            }, log);
+          },
+        };
+      }
+      // text 与 segments 同源：都是展示层处理后的台词（+程序尾行）；回退不会带回已移除装饰。
+      return { text: segments.join('\n'), segments, ...(delivery ? { delivery } : {}) };
     } catch (err) {
       log.error(`${label}：这一轮失败会话=${conversationKey}`, err);
       throw err;
@@ -8175,6 +8478,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // ⚠️ 顺序纪律:这句必须**在重置成功之后**加 —— 重置失败还抑制交接的话,
     //    下一次真开口就白白丢一次旧记忆(那是"看起来成功了"的静默副作用)。
     handoffSuppressed.add(conversationKey);
+    emojiLedger.reset(conversationKey);
     // T1-D(2026-10-29):重置一致地清**短期旁路** —— 补图账、群背景缓冲、待发合并、待自发口令。
     // 长期记忆不删:/重置 = 清空短期上下文,不是遗忘她;后续检索仍按需给。
     conversationImageCarry.clear(message.targetId);
@@ -8307,14 +8611,14 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     learnFactsFrom(message);
     // 体力 / 魔力:每轮被搭话回一点魔力、耗一点体力;亲密的话另算(D83)。
     // ⚠️ 每轮**清空**增量收集:回复末尾那行 `[魔力+45]` 只报这一轮的变化(D87)。
-    turnStatDeltas = [];
+    const deltas = [];
     settleInteraction(message);
     // 喝魔力药剂 / 体力药剂(同一天,D86):按代码里的固定数值补。
-    settlePotion(message);
+    settlePotion(message, deltas);
     // **用户主动的互动事件**(D101 形态一):「陪我去逛街」「一起睡」这类邀约 ——
     // 认出来就按代码里那一档结算(每条有冷却,不然就是刷数值的入口),
     // 并且把"这一轮你俩在做什么"注入提示词(note 在 `turnNotes` 里取)。
-    settleCompany(message);
+    settleCompany(message, deltas);
 
     // 真人刚说过话 —— 「读空气」看的就是这个时刻(D72)。
     // ⚠️ **D99 阶段 2 起它还有一个用处**:"她自己的生活在转"那一拍判"没人互动"用的就是这个时刻
@@ -8412,12 +8716,17 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // are also *only* buffered — folding them into the session now would cost a
     // model call per group message.
     if (message.scene === 'group' && !message.isMention) {
+      // 先固定手势之前的背景。当前手势本身仍入缓冲，但不能充当本轮安全依据。
+      const reactionBackground = message.isPoke || message.isFace ? groupContext.safetyText(message.targetId) : '';
       groupContext.record(message.targetId, {
+        gesture: message.isPoke || message.isFace,
         messageId: message.messageId,
         sender: message.senderName,
         content: message.content,
         hasImage: message.images.length > 0,
       });
+      // 延迟触发的群回复仍持有这一条的收集器，不向模型或串行化字段暴露。
+      Object.defineProperty(message, '__turnDeltas', { value: deltas, configurable: true });
       lastGroupMessage.set(message.targetId, message);
       // 图另外记一份:被**文字**触发的那一轮也要能看到它(见 `conversationImageCarry` 的说明)。
       rememberConversationImages(message.targetId, message);
@@ -8435,13 +8744,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
             const { stats, event } = stateStore.applyInteraction('poked', Date.now(), {
               sleep: config.policy.warmup.sleep,
             });
-            recordStatDeltas(event);
+            recordStatDeltas(event, deltas);
             if (event) log.info(`心情：被戳 ${event.moodDelta} → ${Math.round(stats.mood)}`);
           } catch (err) {
             log.warn(`心情结算失败: ${describeError(err)}`);
           }
         }
-        await maybeInteractionReply(message.targetId, message, kind);
+        await maybeInteractionReply(message.targetId, message, kind, reactionBackground, deltas);
         return;
       }
 
@@ -8582,7 +8891,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // (D42)。数据仍然是桥读出来的**事实**,它只负责措辞 —— 不接受它自己编数字。
       // 不报数的那只走原来的确定性一行,免得白花一次模型调用。
       if (isReporter()) {
-        await sendScanReport(message, snapshot);
+        await sendScanReport(message, snapshot, deltas);
         return;
       }
 
@@ -8712,7 +9021,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         await sendChunked(message, describeWallet(wallet.stats));
         return;
       }
-      await sendWalletLine(message, amount);
+      await sendWalletLine(message, amount, deltas);
       return;
     }
 
@@ -8749,7 +9058,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // `/发图` —— **她自己发一张图出去**(2026-10-09,用户点名"试一下发图")。
     // 图是 `sprite-draw.py` 用代码画的她的像素形象;只给操作者;发完还喂回她这一轮让她看见。
     if (SEND_IMAGE_COMMANDS.has(message.content.trim().split(/\s+/)[0])) {
-      const handled = await handleSendImage(message);
+      const handled = await handleSendImage(message, deltas);
       if (handled) return;
     }
 
@@ -8835,7 +9144,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // 而"进没进窗口"光看有没有回复是分辨不出来的(两条路都会回复)。
       // 所以把判据本身打出来 —— 消息 id、是不是手势、以及这一条为什么不进窗口。
       // 诊断工具不许说谎:少一行 `连发合并：… 进窗口` 就等于"它没进窗口",一眼可查。
-      burstQueue.push(message, conversationKey);
+      burstQueue.push({ ...message, __turnDeltas: deltas }, conversationKey);
       log.info(
         `连发合并：进窗口（会话 ${conversationKey} id=${message.messageId ?? '?'} ` +
         `窗口 ${config.policy.c2cDebounceMs}ms）`,
@@ -8933,10 +9242,10 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // A question was asked, so the mood sets the tone but the length limit is
       // only a hint: truncating an answer would drop what the asker wanted.
       // F2:mood 只吃决策里的**当前请求正文**(引用/群背景不参与),不吃原始整条消息。
-      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest);
+      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest, deltas);
       // 经济(D42):先掷这一轮的收支,再拼提示词 —— 这样"刚接了个委托"能当场说出来。
       // ⚠️ 把**这一轮的原话**一起给它:在聊钱/工作才讲,问别的事时只落账(用户 2026-10-02 报的那次)。
-      const ledger = rollEconomy({ scene: message.scene, text: message.content });
+      const ledger = rollEconomy({ scene: message.scene, text: message.content }, deltas);
       // ⚠️ **这一轮真的喂进模型的图**(含"窗内补图")要一路传到提示词与结算:
       //    投喂识别靠它,`message.images` 只在"触发那条自己带图"时才够用(见 D96)。
       //    `turnHasBackgroundImages` = 这些图**不是**触发那条自带的 —— 那一轮必须跟她说清
@@ -9042,24 +9351,27 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         result.text = '我没跟上，能再说具体一点吗？';
         recordMetrics([{ key: 'social.route.clarification', value: 1 }]);
       }
-      const body = composeReply(result, message, {
+      const { body, spokenText } = composeReplyParts(result, message, {
         // ⚠️ 窗内补进来的旧图**只作背景**:他 @ 她那一轮里"图 + 一句骂人话"不该变成一顿饭
         // (用户 2026-10-08 的蟑螂现场就是这一类);真要投喂,发图那条自己会带图。
         hasImage: turnHasImage && !turnHasBackgroundImages,
-        decision: turnDecision,
+        decision: turnDecision, deltas,
       });
       // 1.171.0 / D288:答话也是普通发言 —— 按短句分条(`sendSpokenLines` 里接 `msg_seq`),
       // 判据仍是"除标点/空白外一个字不丢"(D171 那笔账是截断欠的,分段不欠)。
       // F2:保真开关只读入口决策(不再用 turnModeFor 重判一次)。
-      // **2026-12-11**:答话是本轮**唯一**迁移到「按回复内容选表情」的入口(显式 emojiPolicy);
-      // 其余 9 个 planSpokenLines 调用点仍是 'legacy' 旧随机,行为一字不变。
+      // 答话与合并答话都只消费各自入口冻结的决策。
       let plannedEmoji = null;
       const replyLines = planSpokenLines(body, mood, {
         label: '答话',
         decision: turnDecision,
         emojiPolicy: 'library',
         emojiSessionKey: conversationKey,
+        spokenText,
+        initialSeq: outbound.seq,
         onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: message.scene === 'group' ? 'at' : 'direct',
+        onEmojiOutcome: reportEmojiOutcome,
       });
       // 工具若已经用掉被动槽位，最终回复从 `outbound.seq` 接着数（2026-11-24）。
       // 可靠实发账(群聊锚点):**真正被答复的那些消息**才算数 —— 触发那条、锚点那条,
@@ -9075,29 +9387,27 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         groupAnchor.markAnswered(anchorScope, message.messageId, anchor?.anchorId,
           ...(anchor?.selectedMedia ?? []).map((item) => item.messageId));
       };
-      if (groupTurn && !result.timedOut) message.__onChunkDelivered = (chunk) => {
-        groupContext.delivered(groupTurn, groupCursor, message.senderId, chunk);
-        markAnchorAnswered();
-      };
-      message.__onFirstDelivered = markAnchorAnswered;
-      // **含 emoji 那一条真的送达之后才记账**(2026-12-11):发送失败 / 被跳过 / 被限流都不记,
-      // 所以"上次没发出去"不会让下一轮误以为这枚已经用过。
-      message.__onSpokenLineDelivered = (index) => {
-        if (plannedEmoji !== null && plannedEmoji.lineIndex === index) {
-          rememberLibraryEmoji(conversationKey, plannedEmoji.glyph);
-        }
-      };
-      const delivered = await sendFinalReplyAfterTools(message, replyLines, { typing: true, initialSeq: outbound.seq });
-      delete message.__onChunkDelivered;
-      delete message.__onFirstDelivered;
-      delete message.__onSpokenLineDelivered;
+      let delivered;
+      try {
+        if (groupTurn && !result.timedOut) message.__onChunkDelivered = (chunk) => {
+          groupContext.delivered(groupTurn, groupCursor, message.senderId, chunk);
+          markAnchorAnswered();
+        };
+        message.__onFirstDelivered = markAnchorAnswered;
+        delivered = await sendFinalReplyAfterTools(message, replyLines, {
+          typing: true, initialSeq: outbound.seq, plannedEmoji, superseded: () => groupTurn?.superseded,
+        });
+      } finally {
+        delete message.__onChunkDelivered;
+        delete message.__onFirstDelivered;
+      }
       groupReplied = message.scene === 'group' && delivered > 0;
       if (groupReplied) markAnchorAnswered();
-      if (groupTurn && (!delivered || groupTurn?.cancelled || result.timedOut)) return;
+      if (!delivered || groupTurn?.cancelled || result.timedOut) return;
       // 参与状态机(D277):被叫后回了话 = 她在场说了话(连击清零;自发开口才计数)。
       if (message.scene === 'group') socialState.noteSpoke(message.targetId, { selfInitiated: false });
       // 带上**回的是哪一条**(见上面入站日志的理由):一条入站对应一条回复,对不上就是 bug。
-      log.info(
+      logDelivery('info',
         `已回复会话=${conversationKey} id=${message.messageId ?? '?'} ` +
         `dsh=${runner.sessionIdFor(conversationKey)} 长度=${body.length}`,
       );
@@ -9121,6 +9431,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // session) and resets the self-reply gates: the bot just spoke, so it
       // should not immediately speak again on its own.
       if (groupTurn) {
+        delete message.__floorCancelled;
         groupTurn.finish();
         if (groupReplied && atOutcome !== 'timeout') atOutcome = 'sent';
         if (!groupReplied && groupTurn.cancelled) atOutcome = 'cancelled';
@@ -9148,6 +9459,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    */
   async function runBurstTurn(conversationKey, bursts, message, { autoTargets = [], imageMessage = null } = {}) {
     const merged = { ...message };
+    const deltas = message.__turnDeltas ?? [];
+    delete merged.__turnDeltas;
     merged.content = renderBurst(bursts, mergeInstruction(bursts.length));
     // 合并后的正文已经自带场合标记与时间标注(见 `renderBurst`),所以这里**不再**
     // 让 `withSceneTag` 拼一遍 —— 那份带合并说明的正文就是这一轮要说的话。
@@ -9155,9 +9468,10 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // **F2 入口决策**(合并轮):合并后的正文就是这一轮要说的话;在**任何 await 之前**定死,
     // 之后 prompt/compose/plan/send 只读这一份(合并的几条消息不各自再判一次)。
     // 群聊:群背景在入口**快照**进决策。
+    const cursor = merged.scene === 'group' ? groupContext.cursor(merged.targetId) : null;
     const turnDecision = buildTurnDecision(
       merged, conversationKey,
-      merged.scene === 'group' ? { groupBackground: groupContext.render(merged.targetId) } : {},
+      merged.scene === 'group' ? { groupBackground: groupContext.render(merged.targetId, Date.now(), null, cursor) } : {},
     );
 
     await semaphore.acquire();
@@ -9190,8 +9504,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       }
 
       // F2:合并轮 mood 同样只吃决策里的当前请求正文。
-      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest);
-      const ledger = rollEconomy({ scene: message.scene, text: merged.content });
+      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest, deltas);
+      const ledger = rollEconomy({ scene: message.scene, text: merged.content }, deltas);
       const turnHasImage = imageBlocks.length > 0;
       const turnHasBackgroundImages = extraSources.length > 0;
       // 连发合并这条路同样吃梗库(有人一句话分三段发,"我已经坐好了"常常在最后一段)。
@@ -9228,23 +9542,32 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         toolContext,
       );
 
-      const body = composeReply(result, merged, {
+      const { body, spokenText } = composeReplyParts(result, merged, {
         // 连发合并同理:窗内补进来的旧图只作背景,不算"有人喂她"(见自发发言那处的注释)
         hasImage: turnHasImage && !turnHasBackgroundImages,
-        decision: turnDecision,
+        decision: turnDecision, deltas,
       });
       // 1.171.0 / D288:合并回答同答话口径 —— 同一份分条规划。
-      // F2:保真开关只读入口决策(合并的是同一批请求,口径跟着合并正文走)。
+      let plannedEmoji = null;
       const replyLines = planSpokenLines(body, mood, {
         label: `合并答话(${bursts.length}条)`,
         decision: turnDecision,
+        emojiPolicy: 'library',
+        emojiSessionKey: conversationKey,
+        spokenText,
+        initialSeq: outbound.seq,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: 'burst',
+        onEmojiOutcome: reportEmojiOutcome,
       });
-      // 工具若已经用掉被动槽位，最终回复从 `outbound.seq` 接着数（2026-11-24）。
-      await sendFinalReplyAfterTools(merged, replyLines, { typing: true, initialSeq: outbound.seq });
+      const delivered = await sendFinalReplyAfterTools(merged, replyLines, {
+        typing: true, initialSeq: outbound.seq, plannedEmoji,
+      });
+      if (!delivered) return;
       groupReplied = merged.scene === 'group';
       // 参与状态机(D277):合并路径也是被叫后的回复(同上,连击清零)。
       if (merged.scene === 'group') socialState.noteSpoke(merged.targetId, { selfInitiated: false });
-      log.info(
+      logDelivery('info',
         `已回复(合并 ${bursts.length} 条)会话=${conversationKey} ` +
         `dsh=${runner.sessionIdFor(conversationKey)} 长度=${body.length}`,
       );
@@ -9263,8 +9586,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       }
     } finally {
       if (groupReplied) {
-        groupContext.clear(merged.targetId);
-        groupContext.noteReply(merged.targetId);
+        groupContext.noteReply(merged.targetId, Date.now(), cursor);
       }
       semaphore.release();
     }
@@ -9279,7 +9601,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * ⚠️ **模型没报标记(或报了个不存在的 id)时,代码自己掷一档** —— 绝不"没有结果"。
    *    掷出来的是**哪一档**会打进日志,这样"结果不对劲"时能一眼看出是模型挑的还是代码掷的。
    */
-  function settleStory(text, message = null) {
+  function settleStory(text, message = null, deltas = []) {
     const usable = pendingStoryFor(message);
     if (!usable) return text;
     const { pending } = usable;
@@ -9301,7 +9623,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         { eventId: pending.eventId, branch: branch.id, line: branch.line, pickedBy },
         { sleep: config.policy.warmup.sleep },
       );
-      recordStatDeltas(row);
+      recordStatDeltas(row, deltas);
       stateStore.clearPendingEvent(pending.key);
       const how = pickedBy === 'model' ? '按那句回应挑的' : pickedBy === 'words' ? '按她自己说的话认出来的' : '没人说清，代码掷的';
       log.info(
@@ -9330,27 +9652,34 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    *   `decision` = **本轮不可变决策(F2)**:显式贯穿到组装这一站(日志可核对决策序号);
    *   它不改输出内容,只是保证"这一轮从判定到交付是同一个对象"。
    */
-  function composeReply(result, message = null, { hasImage = null, decision = null } = {}) {
+  function composeReply(result, message = null, options = {}) {
+    return composeReplyParts(result, message, options).body;
+  }
+
+  /** 一次结算，同时保留原有完整交付文本和不含程序尾行的角色台词。 */
+  function composeReplyParts(result, message = null, { hasImage = null, decision = null, deltas = [] } = {}) {
     if (decision && typeof log !== 'undefined' && typeof log.debug === 'function') {
-      log.debug(`作答组装：决策#${decision.id}（${decision.mode}）`);
+      try { log.debug(`作答组装：决策#${decision.id}（${decision.mode}）`); } catch { /* 诊断不改变结算 */ }
     }
     if (result.timedOut) {
-      return `（等待超时：本轮超过 ${Math.round(config.policy.replyTimeoutMs / 1000)} 秒仍未结束，已放弃等待）`;
+      return {
+        body: `（等待超时：本轮超过 ${Math.round(config.policy.replyTimeoutMs / 1000)} 秒仍未结束，已放弃等待）`,
+        spokenText: '',
+      };
     }
     // 三个协议标记依次剥掉,顺序无所谓,但**都必须剥干净**才发给 QQ:
     // 进食回执 → 关系主张的认下标记 → 事件钩子的走向标记。
-    const stripped = settleStory(
-      applyAcceptedRelation(settleIntake(result.text ?? '', message, { hasImage }), message),
-      message,
+    const spokenText = settleStory(
+      applyAcceptedRelation(settleIntake(result.text ?? '', message, { hasImage, deltas }), message),
+      message, deltas,
     );
-    const spoken = stripped;
     const note = describeTurnEnd(result.reason);
     // ⚠️ **这一轮的状态增量**(D87):她要报数不用等 `@ /状态` —— 回复末尾自己带 `[魔力+45]`。
     //    顺序:她的话 → 状态增量 → 收尾说明。取完就清空,免得串到下一轮。
-    const delta = statDeltaLine();
-    turnStatDeltas = [];
-    const body = [spoken, delta, note].filter(Boolean).join('\n');
-    return body || '（本轮没有产生可发送的输出）';
+    const delta = statDeltaLine(deltas);
+    deltas.length = 0;
+    const body = [spokenText, delta, note].filter(Boolean).join('\n');
+    return { body: body || '（本轮没有产生可发送的输出）', spokenText };
   }
 
   /**
@@ -9372,7 +9701,9 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
    * @param {'poke'|'face'} kind
    * @returns {Promise<boolean>} whether a reaction was sent.
    */
-  async function maybeInteractionReply(groupId, message, kind) {
+  async function maybeInteractionReply(groupId, message, kind, reactionBackground = '', deltas = []) {
+    // 安全依据在手势入缓冲之前冻结，消费游标包含当前手势，不能越过发送期间的新消息。
+    const cursor = groupContext.cursor(groupId);
     const cfg = config.policy.interaction;
     const label = kind === 'poke' ? '戳一戳' : '表情';
     const enabled = kind === 'poke' ? cfg.pokeEnabled : cfg.faceEnabled;
@@ -9410,12 +9741,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       {
         conversation: conversationKey,
         text: kind === 'poke' ? '有人戳了你一下' : '有人只发了一个表情',
+        decorationSafetyText: reactionBackground,
       },
     );
 
     await semaphore.acquire();
     try {
-      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest);
+      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest, deltas);
       const prompt = kind === 'poke'
         ? [
           '[群聊] 有人戳了你一下（戳一戳）。',
@@ -9433,7 +9765,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // ⚠️ 1.195.0:这里原来读的是本函数里**不存在**的 `source`(正确来源是触发消息 `message`)
       //    → 每次掷中概率就在这里 ReferenceError、被外层 catch 吞成「反应失败」日志 ——
       //    戳一戳/表情反应从 1.58.0 起长期哑火(TODO ★★☆,1.195.0 修)。
-      const ledger = rollEconomy({ scene: 'group', text: message?.content ?? '' });
+      const ledger = rollEconomy({ scene: 'group', text: message?.content ?? '' }, deltas);
       const result = await runner.runTurn(
         conversationKey,
         withStyleNudge(
@@ -9442,9 +9774,6 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         ),
         config.policy.replyTimeoutMs,
       );
-
-      groupContext.noteReply(groupId);
-      groupContext.clear(groupId);
 
       if (result.timedOut) {
         log.warn(`${label}：群 ${groupId} 超时，跳过`);
@@ -9455,20 +9784,26 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         return false;
       }
 
-      const lines = planSpokenLines(
-        composeReply(result, message, { decision: turnDecision }),
-        mood,
-        { label: `${label}反应`, decision: turnDecision },
-      );
-      await sendSpokenLines({ scene: 'group', targetId: groupId, messageId: undefined, content: '' }, lines);
+      const { body, spokenText } = composeReplyParts(result, message, { decision: turnDecision, deltas });
+      let plannedEmoji = null;
+      const lines = planSpokenLines(body, mood, {
+        label: `${label}反应`, decision: turnDecision,
+        emojiPolicy: 'library', emojiSessionKey: conversationKey, spokenText,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: kind === 'poke' ? 'poke' : 'face', onEmojiOutcome: reportEmojiOutcome,
+      });
+      const synthetic = { scene: 'group', targetId: groupId, messageId: undefined, content: '' };
+      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { plannedEmoji });
+      if (!delivered) return false;
+      groupContext.noteReply(groupId, Date.now(), cursor);
       // 有人戳/发表情在先 = 对方发起,不算"她找话"(连击只数自发开口,D277)。
       socialState.noteSpoke(groupId, { selfInitiated: false });
       lastInteractionAt.set(groupId, Date.now());
-      log.info(
+      logDelivery('info',
         `${label}反应 群=${groupId} ${lines.length} 条 / 共 ${lines.reduce((sum, one) => sum + one.length, 0)} 字（主动消息）`,
       );
       // 被戳 / 被发表情也是一次互动,只是信息量比一句话少(见 XP_RULES)。
-      recordTurn(kind, { conversationKey, scene: 'group', userText: message.content, replyText: lines.join('\n') });
+      recordTurn(kind, { conversationKey, scene: 'group', userText: message.content, replyText: spokenText });
       return true;
     } catch (err) {
       log.error(`${label}反应失败 群=${groupId}`, err);
@@ -9522,14 +9857,20 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
     // 没有就取群里最新一条;群背景是**入口快照**,之后不再回头读 buffer 重判)。
     // 反射轮只禁止继承；被叫时仍按当前正文判口径，纯自发只看背景、不授予任务口径。
     const selfSource = message ?? lastGroupMessage.get(groupId);
+    const deltas = selfSource?.__turnDeltas ?? [];
     const groupCursor = pendingTurn?.cursor === undefined ? groupContext.cursor(groupId) : pendingTurn.cursor;
+    const snapshotAt = Date.now();
+    const groupBackground = groupContext.render(groupId, snapshotAt, message?.messageId, groupCursor);
+    const safety = groupContext.safetyText(groupId, snapshotAt, message?.messageId, groupCursor,
+      addressed ? selfSource?.content : '');
     const turnDecision = reflexTurnDecision(
       addressed ? 'group-self-addressed' : 'group-self',
       {
         conversation: conversationKey,
         // 未被叫的最新群消息是背景，不冒充发给机器人的当前请求。
         message: addressed ? selfSource : null,
-        groupBackground: groupContext.render(groupId, Date.now(), message?.messageId, groupCursor),
+        groupBackground,
+        decorationSafetyText: safety,
       },
     );
 
@@ -9643,6 +9984,7 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
 
     const turn = pendingTurn ?? groupContext.begin(groupId, selfSource?.senderId, addressed, selfSource?.messageId);
     const isTurnCancelled = () => turn.cancelled;
+    const selfSynthetic = { scene: 'group', targetId: groupId, messageId: undefined, content: selfSource?.content ?? '' };
     let outcome = 'failed';
     await semaphore.acquire();
     try {
@@ -9747,16 +10089,15 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       // Self-initiated: the mood may come from a topic in the buffered chatter,
       // so the newest message is offered to the mood detector too.
       // F2:mood 只吃决策里的当前请求正文(入口已定死)。
-      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest);
+      const mood = moodFor(conversationKey, turnDecision.slots.currentRequest, deltas);
       // 自己接话也要掷:她主动开口时"顺嘴提一句刚接的委托"最自然。
-      const ledger = rollEconomy({ scene: 'group', proactive: true });
+      const ledger = rollEconomy({ scene: 'group', proactive: true }, deltas);
       const turnHasImage = imageBlocks.length > 0;
       // 只有**焦点那条自带**的图算这一轮收到的;引用图/同串图只作背景,不算新投喂。
       const turnHasBackgroundImages = anchor.selectedMedia.some((item) => item.sourceKind !== 'own');
       // 2026-11-24：自发接话轮也给模型带搜本/发图工具。自发路径发的是**主动消息**
       // （`messageId: undefined`），工具与最终回复都走主动；被动槽位账此时不会增长。
       const outbound = makeOutboundBudget();
-      const selfSynthetic = { scene: 'group', targetId: groupId, messageId: undefined, content: source?.content ?? '' };
       selfSynthetic.__floorCancelled = isTurnCancelled;
       const toolContext = buildToolContext(source, conversationKey, makeToolRuntime(selfSynthetic, outbound));
       if (turn.cancelled) return;
@@ -9802,15 +10143,15 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
       //    (@ / 关键词 / 第二人称 / 读空气重试——见下面 `maybeGroupReply` 的注释);
       //    只认入口决策，不能把群里任意一个“你”再次升级为答话。
       const answering = addressed;
+      // 被叫与纯自发共享同一份表达口径，addressed 只用于分类和回退。
+      const selfSpeech = { label: '自发发言', decision: turnDecision };
       const clarification = /^为(?:什么|啥)/u.test(source?.content ?? '')
         ? '你指的是哪一步？我想先弄清具体原因。'
         : /^(?:怎么|如何)/u.test(source?.content ?? '')
           ? '具体卡在哪一步了？'
           : '我没跟上，能再说具体一点吗？';
-      // ⚠️ 1.106.2(D174):**答话(answering)原样一条**,纯主动发言按短句分条发 ——
-      //    判断只此一处(`planSpokenLines` 里的 `addressed`),与 D171 那条"答话不截"同源。
-      const lines = planSpokenLines(
-        composeReply(isSilentReply(result.text) ? { ...result, text: clarification } : result, source, {
+      const { body, spokenText } = composeReplyParts(
+        isSilentReply(result.text) ? { ...result, text: clarification } : result, source, {
           // ⚠️⚠️ **2026-10-09 修的用户现场**:自发接话那条路,`imageBlocks` 里装的往往是
           //    **时间窗内别人的图**(`selfCarried`,背景图)——那图**根本不是发给她的**。
           //    旧写法把 `hasImage: turnHasImage` 一概传下去,于是「窗内补图 = 有人投喂她」
@@ -9819,14 +10160,18 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
           //    现在的口径:**自发接话时,只有她这一轮真正"收到的"图才算投喂**;
           //    窗内补进来的旧图只作背景看(她能评论,但不当饭)。
           hasImage: turnHasImage && !turnHasBackgroundImages,
-          decision: turnDecision,
-        }),
-        mood,
-        // 1.171.0 / D288:`addressed` 选项退役 —— 答话与纯主动**同一份**分条规划;
-        // `answering` 只留给下面的日志与状态机分类。
-        // F2:群自发固定口径(不继承用户任务),保真开关只读入口决策。
-        { label: '自发发言', decision: turnDecision },
+          decision: selfSpeech.decision, deltas,
+        },
       );
+      let plannedEmoji = null;
+      const lines = planSpokenLines(body, mood, {
+        ...selfSpeech,
+        emojiPolicy: 'library', emojiSessionKey: conversationKey, spokenText,
+        initialSeq: outbound.seq,
+        onEmojiPlanned: (info) => { plannedEmoji = info; },
+        emojiEntry: named ? 'named' : addressed ? 'follow' : 'ambient',
+        onEmojiOutcome: reportEmojiOutcome,
+      });
       const synthetic = selfSynthetic;
       // ⚠️ **第一条真的送达就记**(D356 复验 P1-B):不等全部分条发完 —— 否则并发窗口里
       // 下一轮追问会退化成 standalone。发失败 / 一条都没送达 ⇒ 不记。
@@ -9847,10 +10192,17 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         && !message.isMention && message.targetId === groupId && message.messageId
         ? { trigger: message, seq: 0, delivered: 0 }
         : undefined;
-      synthetic.__onFirstDelivered = markSelfAnswered;
-      const delivered = await sendFinalReplyAfterTools(synthetic, lines, { typing: true, passiveFallback, initialSeq: outbound.seq });
-      delete synthetic.__onChunkDelivered;
-      delete synthetic.__onFirstDelivered;
+      let delivered;
+      try {
+        synthetic.__onFirstDelivered = markSelfAnswered;
+        delivered = await sendFinalReplyAfterTools(synthetic, lines, {
+          typing: true, passiveFallback, initialSeq: outbound.seq, plannedEmoji,
+          superseded: () => turn.cancelled || turn.superseded,
+        });
+      } finally {
+        delete synthetic.__onChunkDelivered;
+        delete synthetic.__onFirstDelivered;
+      }
       if (turn.cancelled || !delivered) return;
       // 可靠实发账(群聊锚点):**真正被答复的那些消息**才算数 —— 触发那条、锚点那条、
       // 以及这一轮选中的图消息。纯自发轮**同样要记**(否则「图 → 她自发答过 → 追问」
@@ -9872,8 +10224,8 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         }, socialState.config.answeredWindowMs + 1_000);
         ignoredTimer.unref?.();
       }
-      log.info(
-        `自发发言 群=${groupId} ${lines.length} 条 / 共 ${lines.reduce((sum, one) => sum + one.length, 0)} 字` +
+      logDelivery('info',
+        `${selfSpeech.label} 群=${groupId} ${lines.length} 条 / 共 ${lines.reduce((sum, one) => sum + one.length, 0)} 字` +
         `${answering ? '（答话）' : '（主动）'}${reason ? `（${reason}）` : ''}`
         + `${passiveFallback?.seq > 0 ? '（已用原消息被动回复）' : '（主动消息）'}`,
       );
@@ -9881,11 +10233,12 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
         conversationKey,
         scene: 'group',
         userText: source?.content ?? reason ?? '',
-        replyText: lines.join('\n'),
+        replyText: spokenText,
       });
     } catch (err) {
       log.error(`自发发言失败 群=${groupId}`, err);
     } finally {
+      delete selfSynthetic.__floorCancelled;
       turn.finish();
       const entry = named ? 'named' : addressed ? 'direct' : 'ambient';
       if (turn.cancelled && outcome !== 'sent') outcome = 'cancelled';
@@ -10230,7 +10583,13 @@ const NAMING_HINT = /叫|名字|大名|称呼/;
             const message = { scene: 'web', targetId: playerId, senderId: playerId, senderName: name || null, content: text, source: 'web' };
             const reply = await runWebChatTurn(message);
             // 1.171.0 / D288:`segments` 带给存储层 —— 每段一行,网页上一泡一条。
-            return { text: reply.text, segments: reply.segments, timedOut: !String(reply.text ?? '').trim() };
+            // T05:内部装饰确认句柄只走装配层 → webchat 保存层，不进 HTTP 响应。
+            return {
+              text: reply.text,
+              segments: reply.segments,
+              timedOut: !String(reply.text ?? '').trim(),
+              ...(reply.delivery ? { delivery: reply.delivery } : {}),
+            };
           },
           log,
         }),

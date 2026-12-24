@@ -1294,6 +1294,312 @@ test('emoji库：affect 跟着 save 写回并重新加载后仍在（不许悄�
   }
 });
 
+// ───────────────────── T06：affect 覆盖补丁 / 非法旧覆盖拒写 / eligible 口径 ─────────────────────
+
+const defaultUsable = (one) => one.affect !== null && one.enabled === true && one.glyph !== null
+  && one.usages.length > 0 && one.review !== 'needs-review';
+const joyDefault = defaultLibrary.entries.find((one) => one.affect === 'joy' && defaultUsable(one));
+const sadDefault = defaultLibrary.entries.find((one) => one.affect === 'sadness' && defaultUsable(one));
+
+test('emoji库：覆盖补丁 affect 三态（缺省继承 / 显式 null 停用自动选 / 非空仅六类）——默认库 JSON 一个字节不改', () => {
+  assert.ok(joyDefault && sadDefault, '前提：默认库必须有可用的 joy / sadness 条目');
+  const rawBefore = fs.readFileSync(DEFAULT_FILE);
+  const overrideWith = (patch) => {
+    const checked = validateOverrideDocument(
+      emptyDoc({ revision: 1, overrides: { [joyDefault.id]: patch } }), std, { knownIds: defaultIds },
+    );
+    assert.ok(checked.ok, `${JSON.stringify(patch)}: ${checked.error}`);
+    const built = buildEffectiveLibrary({ defaultLibrary, override: checked.value, std });
+    assert.ok(built.ok, `${JSON.stringify(patch)}: ${built.error}`);
+    return built.value.entries.find((one) => one.id === joyDefault.id);
+  };
+  // ① 缺省继承默认 affect（旧覆盖文档只有 enabled，不含 affect）
+  const inherited = overrideWith({ enabled: false });
+  assert.equal(inherited.affect, joyDefault.affect, '缺省必须继承默认条目的 affect');
+  assert.equal(inherited.enabled, false, '既有补丁字段照常生效');
+  // 旧文本里完全没有 affect 字段也照常加载
+  const legacyDoc = validateOverrideDocument(
+    emptyDoc({ revision: 1, overrides: { [sadDefault.id]: { rank: 3 } } }), std, { knownIds: defaultIds },
+  );
+  assert.ok(legacyDoc.ok, legacyDoc.error);
+  const legacyBuilt = buildEffectiveLibrary({ defaultLibrary, override: legacyDoc.value, std });
+  assert.ok(legacyBuilt.ok, legacyBuilt.error);
+  assert.equal(legacyBuilt.value.entries.find((one) => one.id === sadDefault.id).affect, sadDefault.affect,
+    '旧覆盖文档(无 affect)仍可加载并继承默认');
+  // ② 显式 null = 停用自动选（条目仍 sendable/enabled，但不再进入自动候选）
+  const disabled = overrideWith({ affect: null });
+  assert.equal(disabled.affect, null, '显式 null 必须写成停用自动选');
+  assert.equal(disabled.sendable, true, 'affect=null 不动"在库里可发送"的事实，只停自动选');
+  // ③ 六类非空值都允许，且只覆盖这一条
+  for (const affect of ['joy', 'sadness', 'anger', 'surprise', 'tired', 'tease']) {
+    const patched = overrideWith({ affect });
+    assert.equal(patched.affect, affect, `affect=${affect} 补丁必须生效`);
+    assert.equal(patched.sendable, true);
+  }
+  const changed = overrideWith({ affect: 'tease' });
+  assert.equal(changed.affect, 'tease');
+  assert.notEqual(changed.affect, joyDefault.affect, '补丁必须真的改掉默认语气');
+  // ④ 非法值整份拒：缺省/空串/大小写不符/未知词/非字符串/数组/undefined（显式键）
+  for (const bad of ['', 'JOY', 'happy', ' joy', 1, true, ['joy'], { affect: 'joy' }, undefined]) {
+    const rejected = validateOverrideDocument(
+      emptyDoc({ revision: 1, overrides: { [joyDefault.id]: { affect: bad } } }), std, { knownIds: defaultIds },
+    );
+    assert.equal(rejected.ok, false, `非法 affect 补丁必须拒：${JSON.stringify(bad)}`);
+    assert.equal(rejected.error, 'bad_entry', `非法 affect 固定错误码 bad_entry：${JSON.stringify(bad)}`);
+  }
+  // ⑤ 合成后整库重校：绕过补丁层校验直接喂旧形状 Map，合成阶段仍必须拒
+  for (const bad of ['happy', 1, ['joy']]) {
+    const rawOverride = {
+      schemaVersion: 1, revision: 1, inheritDefault: true,
+      overrides: new Map([[joyDefault.id, { affect: bad }]]),
+      removed: [], added: [], order: [],
+    };
+    const built = buildEffectiveLibrary({ defaultLibrary, override: rawOverride, std });
+    assert.equal(built.ok, false, `合成后整库校验必须拦下 affect=${JSON.stringify(bad)}`);
+    assert.equal(built.error, 'bad_entry');
+  }
+  // 身份字段仍不许覆盖
+  for (const field of ['id', 'glyph', 'codepoints']) {
+    const rejected = validateOverrideDocument(
+      emptyDoc({ revision: 1, overrides: { [joyDefault.id]: { [field]: 'x' } } }), std, { knownIds: defaultIds },
+    );
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.error, 'unknown_field');
+  }
+  assert.deepEqual(fs.readFileSync(DEFAULT_FILE), rawBefore, '默认库 JSON 必须一个字节不改');
+});
+
+test('emoji库：affect 补丁 save→reload 持久；null 补丁让 eligible/static 候选数真实下降', async () => {
+  const root = tempRoot('affect-patch');
+  try {
+    const store = storeAt(root, 'megumin');
+    assert.ok(store.load().ok);
+    const before = store.info();
+    assert.equal(before.counts.total, 479);
+    assert.equal(before.counts.sendable, 477, '有规范字形 477（不是候选数）');
+    assert.equal(before.counts.enabled, 78, '启用 78（不是候选数）');
+    assert.equal(before.eligible, 27, '普通轮静态候选数=27');
+    assert.equal(before.staticEligible, 30, '全 clear 静态上限=30');
+
+    // ① 改语气：joy → tease，save 写回盘上；新 store reload 仍生效
+    const saved1 = await store.save(emptyDoc({ overrides: { [joyDefault.id]: { affect: 'tease' } } }), { expectedRevision: 0 });
+    assert.ok(saved1.ok, saved1.error);
+    assert.equal(saved1.revision, 1);
+    const file = path.join(root, 'data', 'megumin', EMOJI_LIBRARY_FILE);
+    const onDisk1 = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(onDisk1.overrides[joyDefault.id].affect, 'tease', '盘上覆盖必须带着 affect 补丁');
+    const again1 = storeAt(root, 'megumin');
+    assert.ok(again1.load().ok);
+    assert.equal(again1.effective().entries.find((one) => one.id === joyDefault.id).affect, 'tease',
+      '重新加载后 affect 补丁仍生效');
+    assert.equal(again1.info().loadedRevision, 1);
+    assert.equal(again1.info().eligible, 27, '只改语气不改变候选总数（joy 少 1、tease 多 1）');
+
+    // ② 显式 null：停用该 joy 条目的自动选 → eligible/static 各降 1，且 save 后仍持久
+    const saved2 = await store.save(emptyDoc({ overrides: { [joyDefault.id]: { affect: null } } }), { expectedRevision: 1 });
+    assert.ok(saved2.ok, saved2.error);
+    assert.equal(saved2.revision, 2);
+    const onDisk2 = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.ok(Object.hasOwn(onDisk2.overrides[joyDefault.id], 'affect'), '显式 null 必须真的写进盘上，不能被 JSON 序列化丢掉');
+    assert.equal(onDisk2.overrides[joyDefault.id].affect, null);
+    const again2 = storeAt(root, 'megumin');
+    assert.ok(again2.load().ok);
+    const patched = again2.effective().entries.find((one) => one.id === joyDefault.id);
+    assert.equal(patched.affect, null, '重新加载后仍是停用自动选');
+    assert.equal(patched.enabled, true, '停用自动选不等于 enabled=false');
+    assert.equal(again2.info().eligible, 26, 'null 补丁后普通轮候选数 27→26');
+    assert.equal(again2.info().staticEligible, 29, 'null 补丁后静态上限 30→29');
+    assert.equal(again2.info().counts.enabled, 78, 'counts.enabled 不因 affect=null 改变（仍 78）');
+
+    // ③ 非法的 affect 补丁：save 拒写、盘上不动
+    const bytesBefore = fs.readFileSync(file);
+    const bad = await store.save(emptyDoc({ overrides: { [joyDefault.id]: { affect: 'happy' } } }), { expectedRevision: 2 });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.error, 'bad_entry');
+    assert.equal(bad.written, false);
+    assert.deepEqual(fs.readFileSync(file), bytesBefore, '非法 affect 补丁不得写盘');
+  } finally {
+    dropTemp(root);
+  }
+});
+
+test('emoji库：盘上旧覆盖修订号合法但其它字段损坏 —— save 不得洗白，拒写回固定错误码且文件不动', async () => {
+  const caseList = [
+    ['旧 overrides 形状坏', { schemaVersion: 1, revision: 2, inheritDefault: true, overrides: [], removed: [], added: [], order: [] }, 'bad_shape'],
+    ['旧文档未知字段', { schemaVersion: 1, revision: 2, inheritDefault: true, overrides: {}, removed: [], added: [], order: [], 备注: 'x' }, 'unknown_field'],
+    ['旧补丁 affect 非法', { schemaVersion: 1, revision: 2, inheritDefault: true, overrides: { 'emoji-1f62d': { affect: 'happy' } }, removed: [], added: [], order: [] }, 'bad_entry'],
+    ['旧补丁 enabled 非法(合并重校才抓到)', { schemaVersion: 1, revision: 2, inheritDefault: true, overrides: { 'emoji-1f62d': { enabled: 'no' } }, removed: [], added: [], order: [] }, 'bad_entry'],
+    ['旧 removed 指向未知 ID', { schemaVersion: 1, revision: 2, inheritDefault: true, overrides: {}, removed: ['emoji-ffffff'], added: [], order: [] }, 'unknown_id'],
+  ];
+  for (const [label, broken, expectedCode] of caseList) {
+    const root = tempRoot('corrupt-old');
+    try {
+      const dir = path.join(root, 'data', 'megumin');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, EMOJI_LIBRARY_FILE);
+      fs.writeFileSync(file, `${JSON.stringify(broken, null, 2)}\n`, 'utf8');
+      const before = fs.readFileSync(file);
+      const store = storeAt(root, 'megumin');
+      const cold = store.load();
+      assert.equal(cold.ok, false, `${label}: 冷加载必须拒`);
+      const saved = await store.save(emptyDoc(), { expectedRevision: 2 });
+      assert.equal(saved.ok, false, `${label}: 非法旧覆盖不得被覆盖成合法基线`);
+      assert.equal(saved.error, expectedCode, `${label}: 固定错误码`);
+      assert.equal(saved.written, false, `${label}: 不得写盘`);
+      assert.equal(saved.loaded, false);
+      assert.deepEqual(fs.readFileSync(file), before, `${label}: 盘上文件一个字节都不许动`);
+      assert.equal(fs.existsSync(`${file}.bak`), false, `${label}: 未进入替换阶段，不该产生 .bak`);
+      assert.equal(fs.existsSync(`${file}.lock`), false, `${label}: 拒写后锁必须释放`);
+      assert.equal(store.effective(), null, `${label}: 冷加载失败不产生生效快照`);
+    } finally {
+      dropTemp(root);
+    }
+  }
+  // 修订号本身不可读（含 null / 缺 revision）仍报 revision_invalid
+  for (const [label, text] of [['null', 'null\n'], ['缺 revision', JSON.stringify({ schemaVersion: 1, inheritDefault: true, overrides: {}, removed: [], added: [], order: [] })], ['坏 JSON', '{']]) {
+    const root = tempRoot('corrupt-rev');
+    try {
+      const dir = path.join(root, 'data', 'megumin');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, EMOJI_LIBRARY_FILE);
+      fs.writeFileSync(file, text, 'utf8');
+      const before = fs.readFileSync(file);
+      const saved = await storeAt(root, 'megumin').save(emptyDoc(), { expectedRevision: 0 });
+      assert.equal(saved.ok, false, label);
+      assert.equal(saved.error, label === '坏 JSON' ? 'bad_json' : 'revision_invalid', `${label}: 固定错误码`);
+      assert.equal(saved.written, false, label);
+      assert.deepEqual(fs.readFileSync(file), before, `${label}: 文件不动`);
+    } finally {
+      dropTemp(root);
+    }
+  }
+  // 对照：同一流程在旧覆盖合法时正常可保存
+  const root = tempRoot('valid-old');
+  try {
+    const store = storeAt(root, 'megumin');
+    assert.ok((await store.save(emptyDoc({ overrides: { 'emoji-1f62d': { enabled: false } } }), { expectedRevision: 0 })).ok);
+    const saved = await store.save(emptyDoc(), { expectedRevision: 1 });
+    assert.ok(saved.ok, saved.error);
+    assert.equal(saved.revision, 2);
+  } finally {
+    dropTemp(root);
+  }
+});
+
+test('emoji库：.bak 是 best-effort —— 旧文件备份失败不阻断保存，但绝不冒称已有备份', async () => {
+  const root = tempRoot('bak-best-effort');
+  try {
+    const dir = path.join(root, 'data', 'megumin');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, EMOJI_LIBRARY_FILE);
+    // 先正常保存一份 rev1
+    const first = storeAt(root, 'megumin');
+    assert.ok((await first.save(emptyDoc({ overrides: { 'emoji-1f62d': { enabled: false } } }), { expectedRevision: 0 })).ok);
+    fs.rmSync(`${file}.bak`, { force: true });
+    // 第二次保存时注入备份失败：只吞掉备份错误，保存本身必须成功
+    const fsImpl = {
+      ...fs,
+      copyFileSync: () => { throw Object.assign(new Error('fixture'), { code: 'EACCES' }); },
+    };
+    const second = storeAt(root, 'megumin', { fs: fsImpl });
+    const saved = await second.save(emptyDoc(), { expectedRevision: 1 });
+    assert.ok(saved.ok, saved.error);
+    assert.equal(saved.revision, 2);
+    assert.equal(saved.written, true);
+    assert.equal(saved.loaded, true);
+    assert.equal(fs.existsSync(`${file}.bak`), false, '备份失败时没有 .bak，但保存照样完成');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).revision, 2, '新内容确实已落盘');
+  } finally {
+    dropTemp(root);
+  }
+});
+
+test('emoji库：CLI 输出 revision/启用/eligible/static/affect 口径，且不把启用数或有字形数叫候选', () => {
+  const root = tempRoot('cli-metrics');
+  try {
+    const cli = path.join(ROOT, 'scripts', 'emoji-library.mjs');
+    // ① validate 默认库（不给 --bot）
+    const validateJson = spawnSync(process.execPath, [cli, 'validate', '--root', ROOT, '--json'], { encoding: 'utf8' });
+    assert.equal(validateJson.status, 0, validateJson.stderr);
+    const vj = JSON.parse(validateJson.stdout.trim());
+    assert.equal(vj.revision, 0);
+    assert.equal(vj.loadedRevision, 0);
+    assert.equal(vj.eligible, 27);
+    assert.equal(vj.staticEligible, 30);
+    assert.equal(vj.counts.sendable, 477);
+    assert.equal(vj.counts.enabled, 78);
+    const validateHuman = spawnSync(process.execPath, [cli, 'validate', '--root', ROOT], { encoding: 'utf8' });
+    assert.equal(validateHuman.status, 0, validateHuman.stderr);
+    assert.match(validateHuman.stdout, /修订号：0/);
+    assert.match(validateHuman.stdout, /有规范字形 477/);
+    assert.match(validateHuman.stdout, /启用 78/);
+    assert.match(validateHuman.stdout, /eligible=27/);
+    assert.match(validateHuman.stdout, /static=30/);
+    assert.doesNotMatch(validateHuman.stdout, /可发送 477|候选 477|候选 78|候选数 78/,
+      '477/78 不得被叫作候选数');
+    assert.match(validateHuman.stdout, /affect/);
+    assert.match(validateHuman.stdout, /回滚旧代码前.*移除.*affect.*enabled:false.*validate.*再回滚/);
+    // ② save 带 affect 补丁 → 人工输出与 JSON 都报修订/候选口径
+    const patch = path.join(root, 'patch.json');
+    fs.writeFileSync(patch, JSON.stringify(emptyDoc({ overrides: { [joyDefault.id]: { affect: null } } })), 'utf8');
+    const saved = spawnSync(process.execPath, [
+      cli, 'save', '--root', ROOT, '--data-root', root, '--bot', 'megumin',
+      '--patch', patch, '--expected-revision', '0',
+    ], { encoding: 'utf8' });
+    assert.equal(saved.status, 0, saved.stdout + saved.stderr);
+    assert.match(saved.stdout, /修订号 1/);
+    assert.match(saved.stdout, /修订=1/);
+    assert.match(saved.stdout, /eligible=26/);
+    assert.match(saved.stdout, /static=29/);
+    assert.match(saved.stdout, /回滚旧代码前.*移除.*affect.*enabled:false.*validate.*再回滚/);
+    assert.match(saved.stdout, /重启/);
+    // ③ show：头行含修订/启用/eligible/static；条目行含 affect= 与 启用/停用
+    const show = spawnSync(process.execPath, [
+      cli, 'show', '--root', ROOT, '--data-root', root, '--bot', 'megumin', '--id', joyDefault.id,
+    ], { encoding: 'utf8' });
+    assert.equal(show.status, 0, show.stdout + show.stderr);
+    assert.match(show.stdout, /修订=1/);
+    assert.match(show.stdout, /启用=78/);
+    assert.match(show.stdout, /eligible=26/);
+    assert.match(show.stdout, /static=29/);
+    assert.match(show.stdout, /affect=none/);
+    assert.match(show.stdout, /启用/);
+    // ④ load 人工输出同样给候选口径
+    const load = spawnSync(process.execPath, [
+      cli, 'load', '--root', ROOT, '--data-root', root, '--bot', 'megumin',
+    ], { encoding: 'utf8' });
+    assert.equal(load.status, 0, load.stdout + load.stderr);
+    assert.match(load.stdout, /修订号：1/);
+    assert.match(load.stdout, /eligible=26/);
+    assert.match(load.stdout, /static=29/);
+    // ⑤ 非法 affect 补丁：save 以 exit 3 拒写、不回显动态内容
+    const badPatch = path.join(root, 'bad-patch.json');
+    fs.writeFileSync(badPatch, JSON.stringify(emptyDoc({ overrides: { [joyDefault.id]: { affect: 'SENTINEL-BAD-AFFECT' } } })), 'utf8');
+    const bad = spawnSync(process.execPath, [
+      cli, 'save', '--root', ROOT, '--data-root', root, '--bot', 'megumin',
+      '--patch', badPatch, '--expected-revision', '1', '--json',
+    ], { encoding: 'utf8' });
+    assert.equal(bad.status, 3, bad.stdout + bad.stderr);
+    const bj = JSON.parse(bad.stdout.trim());
+    assert.equal(bj.ok, false);
+    assert.equal(bj.error, 'bad_entry');
+    assert.equal(bj.written, false);
+    assert.doesNotMatch(bad.stdout, /SENTINEL-BAD-AFFECT/, '错误输出不得回显补丁里的非法动态值');
+  } finally {
+    dropTemp(root);
+  }
+});
+
+test('emoji库：README 写清 eligible 口径、affect 补丁/回滚顺序、非法旧覆盖拒写、.bak best-effort 与安全状态行', () => {
+  const readme = fs.readFileSync(path.join(ROOT, 'content', 'emoji', 'README.md'), 'utf8');
+  for (const needle of ['eligible', 'staticEligible', '27', '30', '477', '78', '覆盖补丁里的 `affect`', '回滚旧代码前', 'unknown_field', 'best-effort', '修订号可读但其余字段非法', '[emoji库] 已加载：source=default revision=0 条目=479 启用=78 eligible=27 static=30', '[emoji] entry=at result=delivered reason=emoji_selected count=1 source=auto', '隐私硬判据', 'DECORATION_REASONS', 'send_failed', 'save_failed']) {
+    assert.ok(readme.includes(needle), `README 缺少口径：${needle}`);
+  }
+  assert.match(readme, /回滚旧代码前[\s\S]*移除.*affect.*enabled:false[\s\S]*validate[\s\S]*再回滚/);
+  assert.match(readme, /删除 .*usages.*恢复继承.*usages:\[\].*校验失败/);
+  assert.doesNotMatch(readme, /覆盖补丁（`overrides`）不许改 `affect`/, '旧说法必须删掉');
+});
+
 export function registerEmojiLibraryTests(register) {
   const testFn = typeof register === 'function' ? register : register?.test;
   if (typeof testFn !== 'function') throw new TypeError('registerEmojiLibraryTests 需要 test');

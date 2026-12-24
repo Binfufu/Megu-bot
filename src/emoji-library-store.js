@@ -52,6 +52,7 @@ import {
   validateLibraryDocument,
   validateOverrideDocument,
 } from './emoji-library.js';
+import { libraryEligibleCounts } from './spoken-emoji.js';
 
 /** 覆盖文件名(与 `data/<bot>/model-slots.json` 同一层约定)。 */
 export const EMOJI_LIBRARY_FILE = 'emoji-library.json';
@@ -326,11 +327,15 @@ export function createEmojiLibraryStore(options = {}) {
       log.warn?.('[emoji库] 覆盖文件消失：保留上一份有效版本（不自动回退默认库）');
       return { ...coded('file_missing'), kept: true };
     }
+    const previousEligible = snapshot === null ? null : libraryEligibleCounts(snapshot);
+    const nextEligible = libraryEligibleCounts(result.snapshot);
     const changed = snapshot === null
       || loadedRevision !== result.revision
       || snapshot.source !== result.snapshot.source
       || snapshot.counts.total !== result.snapshot.counts.total
-      || snapshot.counts.enabled !== result.snapshot.counts.enabled;
+      || snapshot.counts.enabled !== result.snapshot.counts.enabled
+      || previousEligible.eligible !== nextEligible.eligible
+      || previousEligible.staticEligible !== nextEligible.staticEligible;
     apply(result);
     return { ok: true, changed, revision: result.revision };
   }
@@ -371,6 +376,27 @@ export function createEmojiLibraryStore(options = {}) {
     if (current.exists && (!Number.isSafeInteger(diskRevision) || diskRevision < 1)) {
       // 文件在却读不出合法修订号(含内容为 null)⇒ 基线不可核,拒写;绝不当成修订 0 覆盖。
       return { ...coded('revision_invalid', '盘上覆盖文件的 revision 不可读'), written: false, loaded: false };
+    }
+    // **旧覆盖必须整份合法才算可覆盖基线**(T06 修复)：修订号看似合法、但其它字段
+    // 已损坏的旧文件不是"可以覆盖的旧配置"，而是三态契约里的「文件存在但内容非法」。
+    // 替换前完整校验旧文档（含 knownIds 与补丁字段）；不合法就拒写并回固定错误码，
+    // 绝不当成合法基线覆盖掉——否则一次普通保存会把坏文件"洗白"成合法覆盖。
+    if (current.exists) {
+      const oldChecked = validateOverrideDocument(current.value, std, { knownIds: knownDefaultIds() });
+      if (!oldChecked.ok) {
+        return {
+          ...coded(oldChecked.error, '盘上旧覆盖文档非法（修订号可读但整份校验未过），不能作为覆盖基线'),
+          written: false, loaded: false,
+        };
+      }
+      // 与 load() 同一口径：合成也要能成功（覆盖补丁字段值/全局唯一性等由合成阶段重校）。
+      const oldBuilt = buildEffectiveLibrary({ defaultLibrary: defaults, override: oldChecked.value, std });
+      if (!oldBuilt.ok) {
+        return {
+          ...coded(oldBuilt.error, '盘上旧覆盖文档合成失败（整库重校未过），不能作为覆盖基线'),
+          written: false, loaded: false,
+        };
+      }
     }
     if (diskRevision !== expectedRevision) {
       return { ...coded('stale_revision', `盘上=${diskRevision} 期望=${expectedRevision}`), written: false, loaded: false };
@@ -443,6 +469,7 @@ export function createEmojiLibraryStore(options = {}) {
   }
 
   function info() {
+    const eligible = libraryEligibleCounts(snapshot);
     return Object.freeze({
       file,
       defaultLibraryFile,
@@ -451,6 +478,10 @@ export function createEmojiLibraryStore(options = {}) {
       source: snapshot?.source ?? 'none',
       loadedRevision,
       counts: snapshot?.counts ?? null,
+      // 可自动候选数（静态口径；不是 sendable=477、也不是 enabled=78）：
+      // eligible = 普通轮（两项严肃 clear、其余 unknown）；staticEligible = 五场景全 clear。
+      eligible: eligible.eligible,
+      staticEligible: eligible.staticEligible,
       problem: problemCode,
       // 由**构造方显式声明**这份 store 是不是运行中 bot 的那一份(离线入口默认 false)。
       // 它**不是**热加载开关:运行中的 bot 只在启动时 `load()` 一次,改库后需重启才生效。

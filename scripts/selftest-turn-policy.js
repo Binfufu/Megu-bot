@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { DIRECT_RESPONSE_NOTES, REALITY_GROUNDING_NOTES } from '../src/style.js';
 import { splitSpokenLines } from '../src/mood.js';
+import { planDisplayDecoration } from '../src/spoken-emoji.js';
+import { turnPolicyFor } from '../src/serious.js';
 import { ENCYCLOPEDIA_NOTE } from '../src/kb.js';
 import {
   TURN_MODES,
@@ -167,6 +169,53 @@ export function registerTurnPolicyTests({ test, assert }) {
     );
   });
 
+  test('场景证据:只冻结五项三态，不带原文、命中词、称呼或身份，不受上游后改影响', () => {
+    const content = '普通闲聊-内容哨兵';
+    const seriousPolicy = turnPolicyFor(content);
+    const decision = createTurnDecision({
+      content, senderId: 'sender-marker', mentions: [{ id: 'id-marker', username: 'name-marker' }],
+    }, { seriousPolicy });
+    seriousPolicy.serious.level = 'critical';
+    assert.deepEqual(decision.sceneEvidence, {
+      grief: 'clear', 'serious-comfort': 'clear',
+      conflict: 'unknown', 'anger-at-person': 'unknown', 'mocking-person': 'unknown',
+    });
+    assert.equal(Object.isFrozen(decision.sceneEvidence), true);
+    assert.throws(() => { decision.sceneEvidence.grief = 'hit'; }, TypeError);
+    assert.deepEqual(decision.noteGates, noteGatesFor('chat', turnPolicyFor(content)));
+  });
+
+  test('场景证据:两档严肃都命中，防护开关只影响原提示闸门', () => {
+    for (const content of ['我住院了', '这里发生了地震']) {
+      for (const enabled of [true, false]) {
+        const seriousPolicy = turnPolicyFor(content, { enabled });
+        const decision = createTurnDecision({ content }, { seriousPolicy });
+        assert.equal(decision.mode, 'chat');
+        assert.equal(decision.noteGates.includeMoodLength, !enabled);
+        assert.equal(decision.noteGates.includeSeriousComfort, enabled);
+        assert.deepEqual(decision.sceneEvidence, {
+          grief: 'hit', 'serious-comfort': 'hit',
+          conflict: 'unknown', 'anger-at-person': 'unknown', 'mocking-person': 'unknown',
+        });
+      }
+    }
+  });
+
+  test('场景证据:旧调用、缺检测结果或没有可评估正文，均不能证明安全', () => {
+    for (const decision of [
+      createTurnDecision({ content: '在吗' }),
+      createTurnDecision({ content: '在吗' }, { seriousPolicy: { serious: {} } }),
+      createTurnDecision(null, { reflex: true, seriousPolicy: turnPolicyFor('') }),
+      createTurnDecision({ content: '  ' }, { seriousPolicy: turnPolicyFor('  ') }),
+    ]) {
+      assert.equal(decision.noteGates.includeMoodLength, true);
+      assert.deepEqual(decision.sceneEvidence, {
+        grief: 'unknown', 'serious-comfort': 'unknown',
+        conflict: 'unknown', 'anger-at-person': 'unknown', 'mocking-person': 'unknown',
+      });
+    }
+  });
+
   test('F2 消费判据:真实 turnNotes/planSpokenLines 只消费入口决策（不再重判/重读 lastTurnMode）', async () => {
     const indexSource = fs.readFileSync(path.resolve('src', 'index.js'), 'utf8');
     // 反证形状:旧的三处"各自重判"入口必须已经不存在(它们是 F2 修掉的病,不是接线)。
@@ -207,8 +256,7 @@ export function registerTurnPolicyTests({ test, assert }) {
         moodNotes: () => ['MOOD-LENGTH-STUB'],
         nextNudges: () => ['RANDOM-STYLE-STUB'],
         log: { info() {}, warn() {}, debug() {} },
-        splitSpokenLines, groupLinesForDelivery, MAX_PASSIVE_SEQ: 5,
-        maybeSpokenEmoji: () => null, recentSpokenEmoji: [],
+        splitSpokenLines, groupLinesForDelivery, planDisplayDecoration, MAX_PASSIVE_SEQ: 5,
       };
       return {
         ...vm.runInNewContext(`${turnNotesCode}\n${planCode}\n({ turnNotes, planSpokenLines })`, sandbox),
@@ -328,11 +376,9 @@ export function registerTurnPolicyTests({ test, assert }) {
     // 放进外层模板字符串会让 `${label}` 被外层求值(大模板反引号同族坑)。
     const run = vm.runInNewContext(source.slice(begin, end) + '\nplanSpokenLines', {
       config: { policy: { spoken: { enabled: true, maxChars: 60, emojiChance: 0 }, maxChars: 1500 } },
-      splitSpokenLines, groupLinesForDelivery,
+      splitSpokenLines, groupLinesForDelivery, planDisplayDecoration,
       MAX_PASSIVE_SEQ: 5,
-      maybeSpokenEmoji: () => null,
-      recentSpokenEmoji: [],
-      log: { info() {}, warn() {} },
+      log: { info() {}, warn() {}, debug() {} },
     });
     // 闲聊:维持现状(按句切、去行尾标点)。
     const chat = await run('先确认服务地址。再检查端口是否可达。', null, { label: '测' });
