@@ -232,6 +232,7 @@ let decisionCounter = 0;
  * · `knowledge.noteAllowed`:该实例是否允许追加"百科说明"那一段措辞
  *   (对应 `QQBOT_MEMORY_KB_ENCY`;**只是措辞开关**,关掉不等于装傻/禁常识/禁角色 KB 事实);
  * · `noteGates`/`outputPolicy`:下游只读这两份,不再自己判 mode。
+ * · `sceneEvidence`:装饰准入只看冻结的三态，不传递命中词或检测对象。
  *
  * @param {object|null} message 触发这一轮的消息(可空:主动/反应轮)
  * @param {object} [options]
@@ -240,6 +241,7 @@ let decisionCounter = 0;
  * @param {string} [options.conversation] 会话 key(只进 scope,供继承与日志核对)
  * @param {string} [options.instance] 本实例身份(供"异实例不继承"核对)
  * @param {object} [options.seriousPolicy] 情绪安全层的返回(`turnPolicyFor()`)
+ * @param {{level: string|null}|null} [options.decorationSerious] 仅装饰用的检测结果，null 表示无可靠依据
  * @param {boolean} [options.allowKnowledgeNote=true] 该实例的知识"百科说明"授权
  * @param {string|null} [options.groupBackground] 群背景快照(不参与判定)
  * @param {boolean} [options.reflex=false] 反射/主动轮只禁继承；当前正文仍可判 task/knowledge
@@ -252,6 +254,7 @@ export function createTurnDecision(message = null, {
   conversation = null,
   instance = 'bot',
   seriousPolicy = {},
+  decorationSerious,
   allowKnowledgeNote = true,
   groupBackground = null,
   reflex = false,
@@ -272,6 +275,22 @@ export function createTurnDecision(message = null, {
     preserveFormatting: basePolicy.preserveFormatting || structural,
   });
   const noteGates = Object.freeze(noteGatesFor(mode, seriousPolicy, { knowledgeNote: allowKnowledgeNote }));
+  // 严肃防护开关只管提示。已检测到的严重信号仍否决装饰。
+  // 主动轮对空串跑检测得到的 null，和旧调用缺检测一样，都不能证明场景安全。
+  const level = seriousPolicy?.serious?.level;
+  let seriousScene = 'unknown';
+  if (level !== undefined && level !== null) seriousScene = 'hit';
+  else if (decorationSerious !== undefined) {
+    if (decorationSerious?.level === null) seriousScene = 'clear';
+    else if (decorationSerious?.level !== undefined) seriousScene = 'hit';
+  } else if (level === null && slots.currentRequest !== '') seriousScene = 'clear';
+  const sceneEvidence = Object.freeze({
+    grief: seriousScene,
+    'serious-comfort': seriousScene,
+    conflict: 'unknown',
+    'anger-at-person': 'unknown',
+    'mocking-person': 'unknown',
+  });
   const knowledge = Object.freeze({
     authorized: mode === 'knowledge',
     // 关掉它 = 不追加"百科说明"这段措辞;knowledge 授权、常识、角色 KB 事实**都不变**。
@@ -289,6 +308,7 @@ export function createTurnDecision(message = null, {
     slots,
     outputPolicy,
     noteGates,
+    sceneEvidence,
     knowledge,
     seriousNote: typeof seriousPolicy?.note === 'string' && seriousPolicy.note !== ''
       ? seriousPolicy.note : null,

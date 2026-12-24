@@ -133,7 +133,9 @@ const ENTRY_KEYS = new Set(['id', 'glyph', 'codepoints', 'name', 'aliases', 'ran
 const USAGE_KEYS = new Set(['purpose', 'label', 'requiresTopic', 'topicHint', 'forbidden']);
 const LIBRARY_KEYS = new Set(['schemaVersion', 'unicodeVersion', 'entries']);
 const OVERRIDE_KEYS = new Set(['schemaVersion', 'revision', 'inheritDefault', 'overrides', 'removed', 'added', 'order']);
-const PATCH_KEYS = new Set(['enabled', 'name', 'aliases', 'usages', 'rank']);
+// T06（G6 已批准）：覆盖补丁新增 `affect` —— 缺省继承默认条目的 affect；显式 `null` =
+// 停用自动选；非空只许六类。身份字段（id/glyph/codepoints）仍不许覆盖。
+const PATCH_KEYS = new Set(['enabled', 'name', 'aliases', 'usages', 'rank', 'affect']);
 
 function unknownKeyOf(value, allowed) {
   for (const key of Object.keys(value)) {
@@ -372,7 +374,8 @@ export function validateEntry(entry, std) {
     return reject('bad_entry', `id=${id} reason 形状非法`);
   }
 
-  // `affect` 可选:旧覆盖文档没有这个字段也必须能加载(不升 schemaVersion);缺省 = 永不自动选。
+  // `affect` 可选:旧条目/旧覆盖文档没有这个字段也必须能加载(不升 schemaVersion);
+  // 对条目本身缺省 = 永不自动选(null);对覆盖补丁缺省 = 继承默认条目(见 buildEffectiveLibrary)。
   let affect = null;
   if (entry.affect !== null && entry.affect !== undefined) {
     if (!AFFECTS.includes(entry.affect)) return reject('bad_entry', `id=${id} affect 不在词表内`);
@@ -512,6 +515,10 @@ export function validateOverrideDocument(doc, std, { knownIds = null } = {}) {
     if (!isPlainObject(patch)) return reject('bad_shape', `id=${id} 的覆盖必须是对象`);
     const strayPatch = unknownKeyOf(patch, PATCH_KEYS);
     if (strayPatch !== null) return reject('unknown_field', `id=${id} 不允许覆盖字段 ${strayPatch}`);
+    // affect 补丁三态：缺省=继承；null=停用自动选；非空只许 AFFECTS 六类。其余一律拒。
+    if (Object.hasOwn(patch, 'affect') && patch.affect !== null && !AFFECTS.includes(patch.affect)) {
+      return reject('bad_entry', `id=${id} 覆盖补丁 affect 不在词表内`);
+    }
     overrides.set(id, patch);
   }
 
@@ -602,6 +609,9 @@ export function buildEffectiveLibrary({ defaultLibrary, override = null, std }) 
         ...(patch.aliases === undefined ? {} : { aliases: patch.aliases }),
         ...(patch.usages === undefined ? {} : { usages: patch.usages }),
         ...(patch.rank === undefined ? {} : { rank: patch.rank }),
+        // affect 缺省继承默认条目；显式 null 覆盖成"停用自动选"；非空六类已在上面校验，
+        // 合并后仍会走 validateEntry 整条重校（双保险）。
+        ...(patch.affect === undefined ? {} : { affect: patch.affect }),
       });
       sourceOf.set(entry.id, 'override');
     }

@@ -73,7 +73,9 @@ export function createBurstQueue(options) {
       `（跨度 ${(((entry.bursts.at(-1)?.at ?? 0) - (entry.bursts[0]?.at ?? 0)) / 1000).toFixed(1)}s），现在开口`,
     );
     onFlush?.({ conversationKey, postponed: false, bursts: entry.bursts.length });
-    onReady(conversationKey, entry.bursts, entry.message, entry.imageMessage ?? null);
+    // 回复目标仍取最后一条，结算结果按入队顺序随本轮一次性交付。
+    const message = entry.deltas.length ? { ...entry.message, __turnDeltas: entry.deltas } : entry.message;
+    onReady(conversationKey, entry.bursts, message, entry.imageMessage ?? null);
     return true;
   }
 
@@ -84,6 +86,7 @@ export function createBurstQueue(options) {
     if (existing) {
       clearTimer(existing.timer);
       existing.bursts.push({ text: message.content, at });
+      existing.deltas.push(...(message.__turnDeltas ?? []));
       existing.message = message;
       // ⚠️ 图**单独记一条**:后补的那句文字会把 `message` 顶掉,但图不能被顶掉
       // (见文件头:"先发图、再补一句话")。
@@ -104,6 +107,7 @@ export function createBurstQueue(options) {
     pending.set(conversationKey, {
       timer,
       bursts: [{ text: message.content, at }],
+      deltas: [...(message.__turnDeltas ?? [])],
       message,
       imageMessage: (message.images?.length ?? 0) > 0 ? message : null,
       attempts: 0,

@@ -12,6 +12,7 @@ import {
   pickNudges, rememberNudges, withStyleNudge,
 } from '../src/style.js';
 import { getMoodTheme, splitSpokenLines } from '../src/mood.js';
+import { planDisplayDecoration } from '../src/spoken-emoji.js';
 import { composeModeNote, detectTurnMode, groupLinesForDelivery, noteGatesFor, outputPolicyFor } from '../src/turn-policy.js';
 import { turnPolicyFor } from '../src/serious.js';
 import { createOwnEngine } from '../src/engine.js';
@@ -64,8 +65,8 @@ function consumer({ source = readIndex(), theme = 'megumin', nudgeCount = 1, omi
       return recall ? `RECALL-CONTROL:${recall.query}` : null;
     },
     claimNote: () => null, moodNotes: () => ['MOOD-LENGTH-CONTROL'],
-    splitSpokenLines, groupLinesForDelivery, MAX_PASSIVE_SEQ: 5,
-    maybeSpokenEmoji: () => null, recentSpokenEmoji: [], log: { info() {}, warn() {} },
+    splitSpokenLines, groupLinesForDelivery, planDisplayDecoration, MAX_PASSIVE_SEQ: 5,
+    log: { info() {}, warn() {}, debug() {} },
   };
   const code = [
     sliceFunction(source, '  function nextNudges('),

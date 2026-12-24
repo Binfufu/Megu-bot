@@ -16,6 +16,15 @@ export function renderEntry(entry) {
   return `  ${name}：${body}`;
 }
 
+// qq.cleanInboundText 归一化后会保留的带标签/不带标签占位符（含连续组合与附件兜底）。
+// 它们只是客户端形态说明，不能提供任何安全依据；真实正文及标签外的文字仍保留。
+const SAFETY_PLACEHOLDER = /\[(?:图片|附件|大表情|表情|戳一戳)(?:[：:][^\]\r\n]*)?\]/gu;
+
+/** 去掉 QQ 规范化后的占位符，只留下可作安全/口径依据的真实文字。 */
+export function stripSafetyPlaceholders(content) {
+  return typeof content === 'string' ? content.replace(SAFETY_PLACEHOLDER, '').trim() : '';
+}
+
 /**
  * Second-person markers that mean a message is talking *to* someone.
  *
@@ -1207,10 +1216,10 @@ export class GroupContext {
   }
 
   /** Append an observed message. Never triggers a model call. */
-  record(groupId, { sender, content, hasImage, messageId }, now = Date.now()) {
+  record(groupId, { sender, content, hasImage, messageId, gesture = false }, now = Date.now()) {
     this.#sweepSignals(now);
     const entries = this.#buffers.get(groupId) ?? [];
-    entries.push({ sender, content, hasImage, at: now, ...(messageId ? { messageId } : {}) });
+    entries.push({ sender, content, hasImage, ...(gesture ? { gesture: true } : {}), at: now, ...(messageId ? { messageId } : {}) });
     this.#buffers.set(groupId, entries);
     this.#prune(groupId, now);
 
@@ -1223,6 +1232,18 @@ export class GroupContext {
   recent(groupId, now = Date.now()) {
     this.#prune(groupId, now);
     return [...(this.#buffers.get(groupId) ?? [])];
+  }
+
+  /** 同 render 的游标、排除与有效期。只读原始正文，不把昵称、手势或占位符当安全依据。 */
+  safetyText(groupId, now = Date.now(), excludeId = null, cursor = undefined, currentContent = '') {
+    const all = this.recent(groupId, now);
+    const visible = cursor === undefined ? all : all.slice(0, all.indexOf(cursor) + 1);
+    const background = visible.filter(e => !e.gesture && (!excludeId || e.messageId !== excludeId));
+    // qq.cleanInboundText 会保留带标签的大表情，也可能与附件占位或真实正文相邻。
+    // 当前请求和背景用同一规则，不能让标签中的「开玩笑」冲掉正文里的严重信号。
+    return [currentContent, ...background.map(e => e.content)]
+      .map(stripSafetyPlaceholders)
+      .filter(Boolean).join('\n');
   }
 
   /** Render the buffer as a prompt block, or '' when there is nothing to say. */

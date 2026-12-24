@@ -149,7 +149,8 @@ try {
       // JM 接线哨兵只读示例环境文件(只含键名与注释,无凭据)
       '.env.example',
       // Emoji 真库：公开套件 + 纯逻辑模块 + 随仓默认库与官方数据（只读仓内文件，不带私有 CSV）
-      'scripts/selftest-emoji-library.js', 'src/emoji-library.js', 'src/emoji-library-store.js',
+      // T06：store 的 eligible 口径复用 spoken-emoji.js 的纯函数（P 区纯逻辑，无私有数据）。
+      'scripts/selftest-emoji-library.js', 'src/emoji-library.js', 'src/emoji-library-store.js', 'src/spoken-emoji.js',
       'scripts/emoji-library.mjs',
       'content/emoji/emoji-library.default.json', 'content/emoji/emoji-test-17.0.txt',
       // 公开套件要读 README 的运行态措辞（它本来就是公开文件，zone-manifest 已登记 P）

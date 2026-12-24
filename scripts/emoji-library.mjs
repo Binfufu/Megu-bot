@@ -31,6 +31,21 @@
  * `save` 成功只代表**本地文件已保存**。本命令是**离线入口**,不接管运行中的 bot ——
  * 运行中的 bot 只在**启动时加载一次**库,改完库要**重启 bot** 才生效(本版没有热加载)。
  * 本命令自己这份 store 的 `runtimeWired` 如实是 `false`;不许把"文件已保存"冒称"bot 已加载"。
+ *
+ * ## 可自动候选数(eligible)与覆盖 affect 补丁(T06)
+ *
+ *   · `counts.sendable` = 有规范字形的条数(默认库 477);`counts.enabled` = 启用条数(默认库 78)。
+ *     两者都**不是**可自动候选数 —— 启用项里还有 `affect=null`(默认库 48 条)永远不自动选。
+ *   · `eligible` = 普通聊天轮默认证据(两项严肃 clear、其余 unknown)下的静态候选数(默认库 27);
+ *     `staticEligible` = 五项禁用场景全 clear 的静态上限(默认库 30)。都不掷骰、不看语气/概率/recent。
+ *   · 覆盖补丁 `overrides.<id>` 可改 `enabled/name/aliases/usages/rank/affect`。`affect` 三态：
+ *     缺省=继承默认条目；显式 `null`=停用自动选；非空只许 joy/sadness/anger/surprise/tired/tease。
+ *     旧覆盖文档没有影响字段仍可加载(不升 schemaVersion)。
+ *   · **回滚旧代码注意**：旧版不认 `overrides` 里的 `affect`，会把整份覆盖判为 unknown_field 而拒载
+ *     (冷启动装饰关闭、save 拒写)。先移除所有覆盖的 affect，原停用项同时设 enabled:false，
+ *     validate/load 通过后再回滚。
+ *   · 旧覆盖文档存在但非法(修订号合法、其它字段损坏)时 `save` 拒写并回该文档的校验错误码；
+ *     `.bak` 复制是 best-effort，不保证每次保存都有备份。锁 `<覆盖文件>.lock` 崩溃遗留不自动抢。
  */
 
 import fs from 'node:fs';
@@ -85,9 +100,12 @@ function summaryOf(store) {
     ok: info.problem === '' && snapshot !== null,
     problem: info.problem,
     source: info.source,
+    revision: info.loadedRevision,
     loadedRevision: info.loadedRevision,
     unicodeVersion: info.unicodeVersion,
     counts: info.counts,
+    eligible: info.eligible,
+    staticEligible: info.staticEligible,
     file: info.file,
     runtimeWired: info.runtimeWired,
   };
@@ -166,14 +184,18 @@ async function main() {
       `默认库：${path.relative(root, store.info().defaultLibraryFile)}`,
       `官方数据：Unicode ${summary.unicodeVersion ?? '?'}`,
       `生效来源：${summary.source}`,
-      `修订号：${summary.loadedRevision}`,
+      `修订号：${summary.revision}`,
       summary.counts
-        ? `条目 ${summary.counts.total} / 可发送 ${summary.counts.sendable} / 启用 ${summary.counts.enabled} / 待审核 ${summary.counts.pending} / 已修正 ${summary.counts.normalized}`
+        ? `条目 ${summary.counts.total} / 有规范字形 ${summary.counts.sendable} / 启用 ${summary.counts.enabled} / 待审核 ${summary.counts.pending} / 已修正 ${summary.counts.normalized}`
         : '条目：（未生效）',
+      summary.counts
+        ? `可自动候选：普通轮 eligible=${summary.eligible} / 静态上限 static=${summary.staticEligible}（启用 ${summary.counts.enabled} 与有规范字形 ${summary.counts.sendable} 都不是候选数）`
+        : '可自动候选：eligible=0 / static=0（未生效）',
       summary.problem === '' ? '问题码：无' : `问题码：${summary.problem}`,
     ];
     if (bot !== undefined) lines.push(`覆盖文件：${path.relative(root, summary.file)}`);
     lines.push('运行中的 bot：只在启动时加载一次库；本命令是离线入口，不接管运行中的 bot（改库后需重启才生效，本版无热加载）');
+    lines.push('覆盖补丁：enabled/name/aliases/usages/rank/affect（affect 缺省继承、null=停用自动选、非空仅六类；回滚旧代码前移除覆盖中的 affect，原停用项同时设 enabled:false，validate 通过后再回滚）');
     emit(args, { command, ...summary, loaded: loaded.ok }, lines);
     if (!loaded.ok) return EXIT.invalid;
     return EXIT.ok;
@@ -196,12 +218,14 @@ async function main() {
     }
     const shown = entries.slice(0, limit);
     const lines = [
-      `来源=${snapshot.source} 修订=${snapshot.revision} 条目=${snapshot.counts.total} 启用=${snapshot.counts.enabled}`,
+      `来源=${snapshot.source} 修订=${snapshot.revision} 条目=${snapshot.counts.total} 启用=${snapshot.counts.enabled} eligible=${store.info().eligible} static=${store.info().staticEligible}（eligible=普通轮静态候选数；static=全 clear 上限；二者都不是启用数或有字形数）`,
       ...shown.map((one) => [
         `#${String(one.preference).padStart(3)}`,
         one.glyph ?? '（无规范字形）',
         one.id,
         one.sendable ? '可发' : '不可发',
+        one.enabled ? '启用' : '停用',
+        `affect=${one.affect ?? 'none'}`,
         one.review,
         one.usages.map((usage) => usage.label).join(' / ') || '（未标注用法）',
       ].join('  ')),
@@ -242,7 +266,8 @@ async function main() {
   const summary = summaryOf(store);
   emit(args, { command, ...saved, ...summary }, [
     `已保存到 ${path.relative(root, summary.file)}（修订号 ${saved.revision}）`,
-    `生效来源：${summary.source}；条目 ${summary.counts.total} / 启用 ${summary.counts.enabled}`,
+    `生效来源：${summary.source}；修订=${summary.revision} 条目=${summary.counts.total} / 启用=${summary.counts.enabled} / 可自动候选：eligible=${summary.eligible}（普通轮） static=${summary.staticEligible}（全 clear 上限）`,
+    '覆盖补丁 affect：缺省继承默认条目 / null=停用自动选 / 非空仅六类；回滚旧代码前移除覆盖中的 affect，原停用项同时设 enabled:false，validate 通过后再回滚，否则旧代码会拒载整份覆盖',
     ...describeSaveResult(saved).slice(1),
   ]);
   return EXIT.ok;

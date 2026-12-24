@@ -22,6 +22,7 @@
  */
 import { extractAssistantText } from './runner-contract.js';
 import { normalizeSpokenForJudge } from './mood.js';
+import { displayDecorationRanges } from './spoken-emoji.js';
 import { isSelfLifePrompt } from './memory-archive.js';
 import { stripInjectMarks } from './inject-mark.js';
 
@@ -207,11 +208,14 @@ export function readTranscript(records) {
  *
  * @param {Array<{at: number|null, role: string, text: string}>} events 聊天记录(时间正序)
  * @param {Array<{at: number, text: string}>} rows 出站留痕(时间正序)
- * @param {{windowMs?: number}} [options]
+ * @param {{windowMs?: number, knownDecorations?: Map|object}} [options]
+ *   knownDecorations 按事件下标传入 removed 或 appended 数组。每项为 {start,end,glyph}，
+ *   移除使用原文区间，自动追加限唯一句尾 Emoji，使用追加后的 UTF-16 半开区间。
+ *   不传时保持原有严格逐字对账（不全局忽略 Emoji）。
  * @returns {Map<number, {rows: Array, chars: number, same: boolean}>}
  *   key = `events` 里的下标(只有"她说的"且真配上了才有)
  */
-export function matchOutbound(events, rows, { windowMs = 120_000 } = {}) {
+export function matchOutbound(events, rows, { windowMs = 120_000, knownDecorations = null } = {}) {
   const matched = new Map();
   const used = new Set();
   const window = Math.max(0, Number(windowMs) || 0);
@@ -221,6 +225,11 @@ export function matchOutbound(events, rows, { windowMs = 120_000 } = {}) {
   //    (以前这里自带一份 `CHAT_TRAILING_PUNCT` 过滤,D288 起归一只留一处实现。)
   const norm = (text) => normalizeSpokenForJudge(text);
   const list = Array.isArray(rows) ? rows : [];
+  const knownFor = (index) => {
+    if (!knownDecorations) return null;
+    if (knownDecorations instanceof Map) return knownDecorations.get(index) ?? null;
+    return knownDecorations[index] ?? null;
+  };
 
   for (const [index, event] of (Array.isArray(events) ? events : []).entries()) {
     if (event?.role !== 'her') continue;
@@ -244,10 +253,34 @@ export function matchOutbound(events, rows, { windowMs = 120_000 } = {}) {
       used.add(rowIndex);
       texts.push(String(row.text ?? ''));
     }
+    // 只按本轮已知装饰元数据调整期望；默认 expected 就是模型原文。
+    let expected = String(event.text ?? '');
+    const known = knownFor(index);
+    if (known) {
+      const { removed = [], appended = [] } = known;
+      if (Array.isArray(removed) && Array.isArray(appended)) {
+        const ranges = displayDecorationRanges(expected);
+        const allowed = [...ranges.emoji, ...ranges.kaomoji];
+        if (removed.length && !appended.length && removed.every(r => r && typeof r.glyph === 'string'
+          && allowed.some(a => a.start === r.start && a.end === r.end)
+          && expected.slice(r.start, r.end) === r.glyph)
+          && new Set(removed.map(r => r.start)).size === removed.length) {
+          for (const { start, end } of [...removed].sort((a, b) => b.start - a.start)) {
+            expected = expected.slice(0, start) + expected.slice(end);
+          }
+        } else if (!removed.length && appended.length === 1 && !allowed.length) {
+          const r = appended[0];
+          if (typeof r?.glyph === 'string' && r.start === expected.length && r.end === r.start + r.glyph.length
+              && displayDecorationRanges(expected + r.glyph).emoji.some(a => a.start === r.start && a.end === r.end)) {
+            expected += r.glyph;
+          }
+        }
+      }
+    }
     matched.set(index, {
       rows: batch.map(({ row }) => row),
       chars: texts.join('').length,
-      same: norm(texts.join('')) === norm(event.text),
+      same: norm(texts.join('')) === norm(expected),
     });
   }
   return matched;

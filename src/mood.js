@@ -783,33 +783,6 @@ function isSpokenFragment(piece) {
 }
 
 /**
- * **口语 emoji 池**(1.178.0 / D299,2026-10-23 主人拍板定稿):**黄脸为主** 30
- * (国人 QQ/微信高频)+ 其他类只留国民热门 10 —— 表情是语气不是抽卡,语境无关的
- * 符号会破坏拟真(教训:旧池 10 个里 5 个是 ✨💥💢⚡👑 这类纯符号,抽到就
- * "像在随机发表情")。想增删先过主人。⚠️ 刻意只用 Unicode emoji:QQ 原生表情是
- * CQ 码,`sanitizeOutgoingText()` 会剥它(那是防注入层,不破例)。
- */
-export const SPOKEN_EMOJI_POOL = [
-  // 黄脸 30
-  '😂', '🤣', '😅', '😆', '😄', '😁', '😊', '😍', '🤩', '🥰',
-  '😋', '😜', '🤪', '😏', '😒', '🙄', '😬', '😴', '🥺', '😭',
-  '😢', '😤', '😡', '😳', '🥵', '😱', '🤔', '🥳', '😎', '🤗',
-  // 其他类只留国民热门 10
-  '👍', '❤️', '🌹', '💪', '🔥', '💯', '🎉', '🍉', '🐶', '🙏',
-];
-
-/**
- * **这一轮要不要单发一个 emoji**(1.171.2 / D290):概率掷骰 + 避开最近用过的
- * (kaomoji 同款 `pickAvoiding`)。`chance <= 0` = 关。返回 `null` = 这轮不带。
- * 与 kaomoji **各掷各的**(可共存;频率主人拍板后再调)。
- * @param {{chance?: number, random?: () => number, recent?: string[]}} [options]
- */
-export function maybeSpokenEmoji({ chance = 0, random = Math.random, recent = [] } = {}) {
-  if (!(chance > 0) || random() >= chance) return null;
-  return pickAvoiding(SPOKEN_EMOJI_POOL, recent, random());
-}
-
-/**
  * 一条消息只剥正文末尾的单个 `。`，不碰句中标点或其它结尾符号。
  * `。`/`。。。`/`好吧。。` 按无语表达保留，不根据正文猜测情绪。
  * 括号/引号内部仍受深度保护；链接/代码此时为占位符。
