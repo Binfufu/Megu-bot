@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ANCHOR_SOURCE_LABEL, createGroupAnchor, hasContinuationRef, renderImageLabel,
+  ANCHOR_SOURCE_LABEL, createGroupAnchor, hasContinuationRef, imageQuestion, renderImageLabel,
 } from '../src/group-anchor.js';
 import { TURN_CASES } from './probe-group-anchor.mjs';
 import { GroupContext } from '../src/group-context.js';
@@ -35,6 +35,105 @@ function image(name) {
 
 const cases = [];
 const test = (name, fn) => cases.push([name, fn]);
+
+test('拆分认人：只取紧邻、同人、同群的一张有效图，竞争时不猜', () => {
+  const run = (content, { prev = {}, scope = SCOPE, gap = 1, delay = 0, retire = false,
+    competition = false, ask = {}, answered = false } = {}) => {
+    let time = 100;
+    const anchor = createGroupAnchor({ now: () => time, sameExchangeWindowMs: 50 });
+    if (competition) anchor.note(scope, msg({ messageId: 'other', images: [image('B')] }), 1);
+    anchor.note(scope, msg({ messageId: 'photo', images: [image('A')], ...prev }), 2);
+    if (retire) anchor.retire(scope, 'u-a');
+    if (answered) anchor.markAnswered(scope, 'photo');
+    if (gap > 1) anchor.note(scope, msg({ messageId: 'else', senderId: 'b', content: '换个话题' }), 3);
+    const trigger = msg({ content, isMention: true, ...ask });
+    anchor.note(SCOPE, trigger, 2 + gap);
+    time += delay;
+    return anchor.select({ scope: SCOPE, trigger, anchorSeq: 2 + gap });
+  };
+  for (const line of ['这是谁', '这谁啊？', '这位是谁', '图里是谁', '这个人是谁呀', '这是什么角色', '这张图里的人是谁？']) {
+    const out = run(line);
+    assert.equal(out.evidence, 'same_exchange', line);
+    assert.deepEqual(out.selectedMedia.map(m => [m.messageId, m.sourceKind]), [['photo', 'same']]);
+  }
+  for (const line of ['谁', '这是谁的', '这是谁发的', '这是谁，明天什么时候出发？', '你是谁']) {
+    assert.equal(run(line).selectedMedia.length, 0, line);
+  }
+  for (const options of [{ prev: { senderId: 'b' } }, { prev: { mentionsOthers: true } },
+    { prev: { replyToMessageId: 'redirect' } }, { prev: { images: [image('B'), image('A')] } },
+    { competition: true }, { delay: 51 }, { delay: -1 }, { gap: 2, answered: true }, { retire: true },
+    { ask: { isMention: false } }, { scope: 'another' }, { ask: { replyToMessageId: 'missing' } }]) {
+    assert.equal(run('这个人是谁', options).selectedMedia.length, 0, JSON.stringify(options));
+  }
+  assert.equal(run('这是谁', { competition: true }).disposition, 'clarify');
+  assert.equal(run('这是谁', { ask: { images: [image('B')] } }).selectedMedia[0].sourceKind, 'own');
+});
+
+test('空叫与拆句共用原快照，拒绝跨实例、重复、非正文和冻结后成员', () => {
+  const anchor = createGroupAnchor();
+  const ctx = new GroupContext({});
+  const other = 'another::group::g-unit';
+  const speaker = { senderId: 'u-b', senderName: '乙' };
+  const trigger = msg({ ...speaker, messageId: 'ask', isMention: true });
+  const note = (id, content, seq, extra = {}, scope = SCOPE) =>
+    anchor.note(scope, msg({ ...speaker, messageId: id, content, ...extra }), seq);
+  anchor.note(SCOPE, msg({ messageId: 'pic', images: [image('A')] }), 1);
+  anchor.note(other, msg({ messageId: 'pic', images: [image('B')] }), 1);
+  note('comment', '背景怎么这么暗', 2);
+  const turn = ctx.begin('g-unit', 'u-b', true, 'ask', anchor.note(SCOPE, trigger, 3));
+  turn.timer = true;
+  const ask = msg({ ...speaker, content: '这是谁', messageId: 'who' });
+  assert.equal(ctx.route(ask, [], null), 'follow');
+  ctx.merge(turn, ask, anchor.note(other, ask, 4));
+  ctx.merge(turn, ask, note('who', '这是谁', 4, { mentionsOthers: true }, 'elsewhere'));
+  assert.equal(turn.members.length, 1);
+  const current = anchor.note(SCOPE, ask, 4);
+  ctx.merge(turn, ask, current);
+  ctx.merge(turn, ask, current);
+  const request = ctx.freeze(turn, trigger);
+  assert.equal(request.content, '这是谁');
+  assert.equal(request.messageId, 'ask');
+  assert.equal(turn.anchorSeq, 3);
+  assert.ok(Object.isFrozen(turn.members));
+  const late = note('late', '你看得见吗', 5);
+  ctx.merge(turn, msg({ ...speaker, messageId: 'late' }), late);
+  assert.deepEqual(turn.members.map(s => s.id), ['ask', 'who']);
+  const selected = anchor.select({ scope: SCOPE, trigger, members: turn.members, anchorSeq: turn.anchorSeq });
+  assert.equal(selected.speakerId, 'u-b');
+  assert.equal(selected.selectedMedia[0].image.filename, 'A.png');
+  assert.equal(selected.selectedMedia[0].sourceKind, 'discussion');
+  assert.equal(anchor.select({ scope: other, trigger, members: turn.members, anchorSeq: 3 }).selectedMedia.length, 0);
+  const follow = msg({ ...speaker, messageId: late.id, content: late.text });
+  const next = () => anchor.select({ scope: SCOPE, trigger: follow, anchorSeq: 5 });
+  assert.equal(next().selectedMedia.length, 0);
+  anchor.markDelivered(SCOPE, selected, { sources: ['discussion'] }, turn.members);
+  assert.equal(next().selectedMedia[0].sourceKind, 'discussion');
+  const owner = msg({ messageId: 'owner', content: '这个呢' });
+  anchor.note(SCOPE, owner, 6);
+  assert.equal(anchor.select({ scope: SCOPE, trigger: owner, anchorSeq: 6 }).selectedMedia.length, 0);
+  turn.finish();
+});
+
+test('认人后的图片续接须有可靠身份和实发，不把两个空身份当成同一人', () => {
+  for (const senderId of ['u-a', null, '', '  ']) {
+    const anchor = createGroupAnchor();
+    const upload = msg({ senderId, messageId: 'pic', images: [image('A')] });
+    const ask = msg({ senderId, messageId: 'who', content: '这是谁', isMention: true });
+    const trigger = msg({ senderId, messageId: 'again', content: '这个呢', isMention: true });
+    anchor.note(SCOPE, upload, 1);
+    anchor.note(SCOPE, ask, 2);
+    anchor.note(SCOPE, trigger, 3);
+    const pick = () => anchor.select({ scope: SCOPE, trigger, anchorSeq: 3 }).selectedMedia;
+    assert.equal(pick().length, 0);
+    anchor.markAnswered(SCOPE, 'pic', 'who');
+    assert.equal(pick().length, senderId === 'u-a' ? 1 : 0);
+    const simple = createGroupAnchor();
+    simple.note(SCOPE, upload, 1);
+    simple.markAnswered(SCOPE, 'pic');
+    simple.note(SCOPE, trigger, 2);
+    assert.equal(simple.select({ scope: SCOPE, trigger, anchorSeq: 2 }).selectedMedia.length, senderId === 'u-a' ? 1 : 0);
+  }
+});
 
 test('钟点自纠：仅原答人可在原窗口内替换已答时间', () => {
   const scenario = (ack = '收到', answer = '六点') => {
@@ -1857,11 +1956,12 @@ test('拒绝标为 PNG 的非图片响应', async () => {
   }
 });
 
-test('标签形状逐字:（图 i/n · 来源：<来源>）且只有三种来源', () => {
+test('标签形状逐字:（图 i/n · 来源：<来源>），跨人讨论与同人拆发分开', () => {
   assert.equal(renderImageLabel(1, 2, ANCHOR_SOURCE_LABEL.own), '（图 1/2 · 来源：本条消息自带）');
   assert.equal(renderImageLabel(2, 2, ANCHOR_SOURCE_LABEL.quote), '（图 2/2 · 来源：对方引用的那条消息）');
   assert.equal(renderImageLabel(1, 1, ANCHOR_SOURCE_LABEL.same), '（图 1/1 · 来源：同一个人刚发的那条）');
-  assert.deepEqual(Object.values(ANCHOR_SOURCE_LABEL).sort(), ['同一个人刚发的那条', '对方引用的那条消息', '本条消息自带'].sort());
+  assert.deepEqual(Object.values(ANCHOR_SOURCE_LABEL).sort(),
+    ['同一个人刚发的那条', '对方引用的那条消息', '本条消息自带', '讨论中其他群友发的图'].sort());
 });
 
 test('本条自带图 → own_attachment,且不再从别处补', () => {
@@ -2315,6 +2415,76 @@ test('22D-R1:连续协议转向保留已停放本人待答(不刷新期限·不�
     gc.leave('g', 'u-a', { preserveQuestion: true, now: t0 + 25 });
     assert.equal(gc.route({ targetId: 'g2', senderId: 'u-a', content: '有啊', messageId: 'g2' }, markers, 'o', t0 + 30), 'follow', '跨群转问隔离');
   }
+});
+
+test('显式图片对象 + 疑问语气才算看图问题;陈述句与消息对象仍不触发', () => {
+  for (const line of ['这张照片里有人吗？', '这张照片里有人吗', '图里有人吗', '这张照片里有多少人？',
+    '这张照片里是不是有只猫', '这张照片里有什么？', '画面里为什么这么暗？']) {
+    assert.equal(imageQuestion(line), true, line);
+  }
+  for (const line of ['这张照片拍得不错', '这张照片是昨天拍的', '这张照片里有个孩子', '画面里有点暗',
+    '我发的消息你看得见吗？', '这条消息你看得到么？', '这张照片里的消息你看得见吗？']) {
+    assert.equal(imageQuestion(line), false, line);
+  }
+});
+
+test('同人自己的唯一图可带含糊自评;旁人含糊、换题或竞争仍澄清', () => {
+  const run = ({ photoSender = 'u-a', before = [] } = {}) => {
+    const anchor = createGroupAnchor();
+    anchor.note(SCOPE, msg({ senderId: photoSender, messageId: 'pic', images: [image('A')] }), 1);
+    let seq = 1;
+    for (const [senderId, text] of before) {
+      seq += 1;
+      anchor.note(SCOPE, msg({ senderId, messageId: 'say' + seq, content: text === '[B]' ? '' : text,
+        ...(text === '[B]' ? { images: [image('B')] } : {}) }), seq);
+    }
+    seq += 1;
+    const bare = msg({ messageId: 'bare', isMention: true });
+    anchor.note(SCOPE, bare, seq);
+    const see = msg({ messageId: 'see', content: '你看得到么' });
+    anchor.note(SCOPE, see, seq + 1);
+    const byId = new Map(anchor.snapshots(SCOPE).map(s => [s.id, s]));
+    return anchor.select({ scope: SCOPE, trigger: bare, members: [byId.get('bare'), byId.get('see')], anchorSeq: seq });
+  };
+  const own = run({ before: [['u-a', '这个不错']] });
+  assert.equal(own.evidence, 'same_exchange');
+  assert.deepEqual(own.selectedMedia.map(m => [m.messageId, m.sourceKind]), [['pic', 'same']]);
+  assert.equal(run({ before: [['u-b', '这个不错']] }).selectedMedia.length, 0);
+  assert.equal(run({ before: [['u-a', '换个话题，明天开会']] }).selectedMedia.length, 0);
+  const rivals = run({ before: [['u-a', '这个不错'], ['u-a', '[B]']] });
+  assert.equal(rivals.selectedMedia.length, 0);
+  assert.equal(rivals.disposition, 'clarify');
+});
+
+test('已送达追问轮(无合并成员)也登记已交付图;非参与者不借图', () => {
+  const anchor = createGroupAnchor();
+  const other = { senderId: 'u-b', senderName: '乙' };
+  anchor.note(SCOPE, msg({ messageId: 'pic', images: [image('A')] }), 1);
+  anchor.note(SCOPE, msg({ ...other, messageId: 'dark', content: '背景怎么这么暗' }), 2);
+  anchor.note(SCOPE, msg({ ...other, messageId: 'bare', isMention: true }), 3);
+  const see = msg({ ...other, messageId: 'see', content: '你看得到么' });
+  anchor.note(SCOPE, see, 4);
+  const delivered = anchor.select({ scope: SCOPE, trigger: see, anchorSeq: 4 });
+  assert.equal(delivered.evidence, 'same_exchange');
+  assert.equal(delivered.selectedMedia[0].sourceKind, 'discussion');
+  anchor.markDelivered(SCOPE, delivered, { sources: ['discussion'] }, []);
+  const pointer = msg({ ...other, messageId: 'again', content: '这个呢' });
+  anchor.note(SCOPE, pointer, 5);
+  const next = anchor.select({ scope: SCOPE, trigger: pointer, anchorSeq: 5 });
+  assert.equal(next.evidence, 'same_exchange');
+  assert.deepEqual(next.selectedMedia.map(m => [m.messageId, m.sourceKind]), [['pic', 'discussion']]);
+
+  const outsider = createGroupAnchor();
+  outsider.note(SCOPE, msg({ messageId: 'pic', images: [image('A')] }), 1);
+  outsider.note(SCOPE, msg({ ...other, messageId: 'dark', content: '背景怎么这么暗' }), 2);
+  outsider.note(SCOPE, msg({ ...other, messageId: 'bare', isMention: true }), 3);
+  const outSee = msg({ ...other, messageId: 'see', content: '你看得到么' });
+  outsider.note(SCOPE, outSee, 4);
+  const outDelivered = outsider.select({ scope: SCOPE, trigger: outSee, anchorSeq: 4 });
+  outsider.markDelivered(SCOPE, outDelivered, { sources: ['discussion'] }, []);
+  const outsiderPointer = msg({ senderId: 'u-c', senderName: '丙', messageId: 'other', content: '这个呢' });
+  outsider.note(SCOPE, outsiderPointer, 5);
+  assert.equal(outsider.select({ scope: SCOPE, trigger: outsiderPointer, anchorSeq: 5 }).selectedMedia.length, 0);
 });
 
 /** 端到端:真实入口 → 选择器 → 真 own/LLM 请求序列化(逐张图指纹 + 图旁标签)。 */

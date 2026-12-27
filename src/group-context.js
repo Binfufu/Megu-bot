@@ -576,7 +576,7 @@ export class GroupContext {
   #signalQueue = new Map();
   #seq = 0;
 
-  begin(groupId, speaker, direct = true, messageId = undefined) {
+  begin(groupId, speaker, direct = true, messageId = undefined, snapshot = null) {
     const state = this.#state.get(groupId);
     if (state) delete state.closed;
     const turn = {
@@ -585,10 +585,15 @@ export class GroupContext {
       // that same message may be bound to this turn. Legacy/unit calls without an
       // id keep the previous "next admitted claim" behaviour.
       admitted: messageId !== undefined ? String(messageId) : null,
+      // Only references to immutable inbound snapshots, in route admission order.
+      // Claims are independent: ordinary follow-ups have no undo/dedupe token.
+      anchorSeq: snapshot?.seq ?? null,
+      members: snapshot ? [snapshot] : [],
       claims: [],
       finish: () => {
         if (turn.finished) return;
         turn.finished = true;
+        turn.resume?.();
         this.#turns.delete(turn);
         // A delivered line confirms its writes: they are committed and can never be
         // rolled back by a later failure of the same turn. A turn that ended without
@@ -621,10 +626,18 @@ export class GroupContext {
   // A plain follow-up carries neither a dedupe nor an undo responsibility, so it
   // has no record to bind (#claim keeps none) and this returns false. That is a
   // normal "nothing to guard", not a rejected merge: route() already admitted the
-  // message and it stays in the waiting turn's bounded background buffer.
-  merge(turn, message) {
-    if (!turn || !message?.messageId) return false;
+  // message. The return value only reports whether a guard was bound.
+  merge(turn, message, snapshot = null) {
+    if (!turn || !message?.messageId || turn.finished || turn.frozen) return false;
     const id = String(message.messageId);
+    if (snapshot) {
+      const trigger = turn.members[0];
+      if (!trigger || !turn.speaker.trim() || turn.groupId !== message.targetId
+        || snapshot.scope !== trigger.scope || snapshot.senderId !== turn.speaker
+        || snapshot.id !== id || snapshot.kind !== 'human' || snapshot.replyToId
+        || snapshot.attachmentRefs.length || snapshot.seq <= turn.members.at(-1).seq) return false;
+      turn.members.push(snapshot);
+    }
     const claims = this.#floor.get(turn.groupId)?.claims ?? [];
     let kept = 0;
     for (const claim of claims) {
@@ -635,13 +648,23 @@ export class GroupContext {
     return kept > 0;
   }
 
+  // Close admission before any I/O. Preserve the trigger and its passive reply ID.
+  freeze(turn, message) {
+    if (!turn || !message) return message;
+    turn.frozen = true;
+    Object.freeze(turn.members);
+    if (turn.members.length < 2) return message;
+    const content = turn.members.map(s => s.text).filter(s => s.trim()).join('\n');
+    return { ...message, content };
+  }
+
   // A record exists only when admission carries a responsibility: `state` (the
   // exact state text must be de-duplicated while the question generation is in
   // flight) or `undo` (question cue, pending answer slot, success basis must be
   // restored if the turn never delivers a line). An ordinary follow-up ("再说详细
   // 点") has neither, so it leaves no record — no body copy and no empty claim. The
   // message is still admitted by route() and folded into the waiting turn (merge
-  // binds no record; the bounded background buffer keeps the message). Claims live
+  // binds no record; members keeps the inbound snapshot). Claims live
   // only for one delivered-question generation.
   //
   // Ownership at any moment:
@@ -866,16 +889,13 @@ export class GroupContext {
   }
 
   waiting(groupId, speaker = null) {
-    return [...this.#turns].findLast(t => t.groupId === groupId && t.timer
+    return [...this.#turns].findLast(t => t.groupId === groupId && t.timer && !t.frozen
       && (speaker === null || t.speaker === String(speaker)));
   }
 
-  // A new independent target ends the prior pending turn's scene. Capture
-  // just a boundary into the existing buffer, never a second message list.
-  bound(turn, nextId) {
-    const entries = this.#buffers.get(turn.groupId) ?? [];
-    const index = entries.findIndex(e => e.messageId === nextId);
-    turn.cursor = index > 0 ? entries[index - 1] : null;
+  // A new independent target ends admission to the prior pending turn.
+  bound(turn) {
+    turn.frozen = true;
   }
 
   // Set insertion order is admission order, independent of network completion.
@@ -886,7 +906,7 @@ export class GroupContext {
         if (prior === turn) break;
         if (prior.groupId === turn.groupId) prior.superseded = true;
       }
-      this.noteReply(turn.groupId, Date.now(), cursor);
+      this.noteReply(turn.groupId, Date.now(), cursor, turn.members);
       turn.delivered = true;
     }
     turn.spoken = (turn.spoken ?? '') + chunk;
@@ -1153,7 +1173,13 @@ export class GroupContext {
       && !!signal.success && isFailureState(text);
     const response = feedback || report || progress || correction || failure
       || /[，,](?:顺便|再)?帮我/u.test(text) || /^(?:我(?:刚刚?|已经|又|还没)?(?:试|换过|照做|检查过|测过)|还是(?:不|没)|具体一?点|换一?种|补充[，,]|谢谢[，,].*问题)/u.test(text);
-    if (directed && text && (answer || response || /[?？]$|(?:吗|呢|么)[。！!~～]*$|^(?:那|所以|然后|为什么|怎么|为啥|继续|再说|展开|详细|不对|不是|我觉得|我是说|换个)|(?:说说|解释一下|举个例子|展开讲)/u.test(text)
+    // While an empty @ waits for its follow-up, the same speaker's routed text
+    // completes that summons. The selector still decides whether it points at a
+    // picture; keeping this structural avoids importing a private anchor module
+    // into the public group-context subset.
+    const completesSummons = pending.some(t => t.timer && !t.frozen && t.members[0]?.isMention
+      && !t.members[0].text.trim());
+    if (directed && text && (answer || response || completesSummons || /[?？]$|(?:吗|呢|么)[。！!~～]*$|^(?:那|所以|然后|为什么|怎么|为啥|继续|再说|展开|详细|不对|不是|我觉得|我是说|换个)|(?:说说|解释一下|举个例子|展开讲)/u.test(text)
       || (personal && /^(?:你|妳|您|汝)(?:看|说|能|可以|觉得|会|在|想|帮|给|知道|刚才)/u.test(text)))) {
       // Only the floor owner can consume the floor's cue, and only an actual
       // answer or a related operation does. A plain follow-up ("再说详细点") or a
@@ -1183,6 +1209,12 @@ export class GroupContext {
       return 'follow';
     }
     if (personal || (active && !same && /[?？]$|[吗呢]$/u.test(text))) return 'quiet';
+    // Preserve plain side comments as background during keyword jitter. They
+    // cannot become current text or authorize an image through merge().
+    const waiting = this.waiting(message.targetId, sender);
+    const entry = this.cursor(message.targetId);
+    if (waiting && !waiting.members[0]?.isMention && sender && messageId && !message.images?.length
+      && !text.startsWith('/') && entry?.messageId === messageId) entry.backgroundFor = waiting.seq;
     return 'ambient';
   }
 
@@ -1234,11 +1266,16 @@ export class GroupContext {
     return [...(this.#buffers.get(groupId) ?? [])];
   }
 
-  /** 同 render 的游标、排除与有效期。只读原始正文，不把昵称、手势或占位符当安全依据。 */
-  safetyText(groupId, now = Date.now(), excludeId = null, cursor = undefined, currentContent = '') {
+  #sceneEntries(groupId, now, excludeId, cursor, turn) {
     const all = this.recent(groupId, now);
-    const visible = cursor === undefined ? all : all.slice(0, all.indexOf(cursor) + 1);
-    const background = visible.filter(e => !e.gesture && (!excludeId || e.messageId !== excludeId));
+    const end = cursor === undefined ? all.length : all.indexOf(cursor) + 1;
+    return all.filter((e, i) => (i < end || (turn && e.backgroundFor === turn.seq))
+      && (!excludeId || e.messageId !== excludeId));
+  }
+
+  /** 同 render 的游标、排除与有效期。只读原始正文，不把昵称、手势或占位符当安全依据。 */
+  safetyText(groupId, now = Date.now(), excludeId = null, cursor = undefined, currentContent = '', turn = null) {
+    const background = this.#sceneEntries(groupId, now, excludeId, cursor, turn).filter(e => !e.gesture);
     // qq.cleanInboundText 会保留带标签的大表情，也可能与附件占位或真实正文相邻。
     // 当前请求和背景用同一规则，不能让标签中的「开玩笑」冲掉正文里的严重信号。
     return [currentContent, ...background.map(e => e.content)]
@@ -1247,10 +1284,8 @@ export class GroupContext {
   }
 
   /** Render the buffer as a prompt block, or '' when there is nothing to say. */
-  render(groupId, now = Date.now(), excludeId = null, cursor = undefined) {
-    const all = this.recent(groupId, now);
-    const visible = cursor === undefined ? all : all.slice(0, all.indexOf(cursor) + 1);
-    const entries = visible.filter(e => !excludeId || e.messageId !== excludeId);
+  render(groupId, now = Date.now(), excludeId = null, cursor = undefined, turn = null) {
+    const entries = this.#sceneEntries(groupId, now, excludeId, cursor, turn);
     if (entries.length === 0) return '';
     return ['最近群里的消息（供你参考，不必逐条回应）：', ...entries.map(renderEntry)].join('\n');
   }
@@ -1291,11 +1326,12 @@ export class GroupContext {
     return this.#buffers.get(groupId)?.at(-1) ?? null;
   }
 
-  noteReply(groupId, now = Date.now(), cursor = undefined) {
+  noteReply(groupId, now = Date.now(), cursor = undefined, members = []) {
     let pending = 0;
     if (cursor !== undefined) {
       const entries = this.#buffers.get(groupId) ?? [];
-      const rest = entries.slice(entries.indexOf(cursor) + 1);
+      const consumed = new Set(members.map(s => s.id));
+      const rest = entries.slice(entries.indexOf(cursor) + 1).filter(e => !consumed.has(e.messageId));
       this.#buffers.set(groupId, rest);
       pending = rest.length;
     }

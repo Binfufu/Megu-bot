@@ -24,6 +24,8 @@ import { filterEffectByBinding } from './stat-binding.js';
 import { describeCondition, tier10 } from './condition.js';
 import { log } from './log.js';
 import { GAMEPLAY_CONTENT, gameplayText } from './local-gameplay-content.js';
+import { formatStamp } from './time-label.js';
+import { isWithinSleepWindow } from './warmup.js';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -573,6 +575,46 @@ export function canAfford(stats, kcal) {
   return (Number(stats?.money) || 0) >= mealCost(kcal);
 }
 
+// ageLabel 适合旧记忆的粗略年龄。生活时钟只算已经走完的分钟，不提前跳到下一小时。
+function elapsedSince(at, now) {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return '不足1分钟';
+  const hours = Math.floor(minutes / 60);
+  return (hours ? `${hours}小时` : '') + (minutes % 60 ? `${minutes % 60}分钟` : '');
+}
+
+/** 每轮从本实例已结算的状态派生，绝不把聊天文本、饭点或饱食度当作进食记录。 */
+export function describeLifeFacts({ now, meal, sleep, money, moneyEnabled, theme = MEGUMIN_BODY }) {
+  if (!Number.isSafeInteger(now) || now <= 0 || !Number.isFinite(new Date(now).getTime())) return '';
+  const parts = [];
+  const action = theme.action.short;
+  if (Number.isSafeInteger(meal?.ts) && meal.ts > 0 && meal.ts <= now) {
+    // food 可能来自任意用户输入或模型。仅允许本地菜单和食物表的完整名称。
+    const knownFood = theme.id !== 'aris' && typeof meal.food === 'string'
+      && (FOOD_TABLE.some(row => row.food === meal.food) || GAMEPLAY_CONTENT.eateries.some(row => row.food === meal.food));
+    parts.push(`上次${action}在${formatStamp(meal.ts, { now })}，距今${elapsedSince(meal.ts, now)}` +
+      (knownFood ? `，吃的是${meal.food}` : ''));
+  } else {
+    parts.push(`上次${action}时间未知，勿断言刚刚或尚未${action}`);
+  }
+  if (Number.isInteger(sleep?.start) && sleep.start >= 0 && sleep.start < 24
+    && Number.isInteger(sleep.end) && sleep.end >= 0 && sleep.end <= 24 && sleep.start !== sleep.end) {
+    const wake = new Date(now);
+    if (isWithinSleepWindow(wake.getHours(), sleep)) {
+      parts.push('按作息正处于睡眠时段，不能据此断言刚醒');
+    } else {
+      wake.setHours(sleep.end, 0, 0, 0);
+      if (wake.getTime() > now) wake.setDate(wake.getDate() - 1);
+      parts.push(`按作息推算，醒来距今${elapsedSince(wake.getTime(), now)}`);
+    }
+  }
+  if (moneyEnabled && Number.isFinite(money) && money >= 0) {
+    const amount = Math.round(money);
+    parts.push(`钱包余额${amount} ${CURRENCY.name}（${describeMoney(amount)}）`);
+  }
+  return `你的生活近况（${formatStamp(now, { now })}）：${parts.join('；')}。以本轮为准，追问沿用同一件事，未知细节别编，不主动报数。`;
+}
+
 /** 放一发技能要多少魔力(与 `INTERACTIONS.explosion.mana` 的绝对值一致)。 */
 export const EXPLOSION_MANA_COST = 55;
 
@@ -587,6 +629,7 @@ export const EXPLOSION_MANA_COST = 55;
  */
 export function describeForPrompt(stats, theme = MEGUMIN_BODY, {
   condition = null, now = Date.now(), explosionEnabled = true, moneyEnabled = true,
+  balanceInFacts = false,
 } = {}) {
   const round = (n) => Math.round(n);
   // ⚠️ **健康与心情不再报数字,改成"隐藏状态档位"**(D103,用户 2026-10-02:
@@ -618,14 +661,12 @@ export function describeForPrompt(stats, theme = MEGUMIN_BODY, {
       : ''),
   ];
   // 钱这一行包含"什么时候可以提穷"的行为约束 —— 没有货币概念的实例(机械体)整行不给。
-  if (moneyEnabled && Number.isFinite(Number(stats.money))) {
-    const poor = Number(stats.money) < MONEY_POOR;
-    parts.push(
-      `钱 ${Math.round(Number(stats.money))} ${CURRENCY.name}（${describeMoney(stats.money)}）` +
-      `—— ${poor
-        ? '确实很穷,可以抱怨、可以想赚钱'
-        : '**手头不紧,这一轮不要提穷、不要讨钱、也别装穷**'}`,
-    );
+  if (moneyEnabled && Number.isFinite(stats.money) && stats.money >= 0) {
+    const amount = Math.round(stats.money);
+    const balance = balanceInFacts ? '' : `钱 ${amount} ${CURRENCY.name}（${describeMoney(amount)}）—— `;
+    parts.push(balance + (amount < MONEY_POOR
+      ? '确实很穷,可以抱怨、可以想赚钱'
+      : '**手头不紧,这一轮不要提穷、不要讨钱、也别装穷**'));
   }
   return parts.join('、');
 }
@@ -788,6 +829,9 @@ export function extractIntake(text) {
  */
 export function looksLikeEating(text, { hasImage = false } = {}) {
   if (hasImage) return true;
+  // 只追问吃喝情况，没有新的投喂。提示和结算共用此闸，模型重复回报也不再扣款。
+  if (/^(?:你)?(?:刚才|刚刚|刚|上次|之前)?(?:吃|喝)(?:了|的|的是|过)?(?:什么|啥|哪种|哪样|吗|没)[啊呀呢嘛]?[?？!！。]*$/u
+    .test(String(text ?? '').trim())) return false;
   return /吃|喝|饿|餐|厨|外卖|零食|夜宵|请客|投喂|尝|味道|好吃/.test(String(text ?? ''));
 }
 
