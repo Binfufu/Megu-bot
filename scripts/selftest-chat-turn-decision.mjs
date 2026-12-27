@@ -282,6 +282,8 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     groupAnchor: {
       note: () => null,
       markAnswered: () => {},
+      markDelivered: () => {},
+      has: () => false,
       clear: () => {},
       snapshots: () => [],
       select: () => ({ anchorId: null, speakerId: '', evidence: 'standalone', selectedText: [], selectedMedia: [], disposition: 'answer' }),
@@ -291,6 +293,8 @@ function createHarness({ source = readIndex(), kbEnabled = false, kbHit = false,
     fetchLabeledImageBlocks: async () => ({ blocks: [], labels: [], sources: [], truncated: 0, dropped: [] }),
     ANCHOR_UNAVAILABLE_FACT: 'ANCHOR-UNAVAILABLE-FP',
     ANCHOR_CLARIFY_FACT: 'ANCHOR-CLARIFY-FP',
+    // 2026-12-27 群聊带图:入口切片改由 imageFacts 统一生成图片事实；本测试只验决策贯穿。
+    imageFacts: () => [],
     // 2026-12-09 返工:入口切片在记群快照时要判"这条是不是命令/搜索命令"(自发焦点要跳过),
     // 追加出站图时要重算来源标签 —— 这两样只桩掉,决策测试不关心选图。
     routeSearchCommand: () => ({ kind: 'none' }),

@@ -169,6 +169,20 @@ export function readWhereabouts(metas = []) {
   return readJson(metas, WORLD_HER_KEY);
 }
 
+/** 聊天只认有效期内的地点 ID。doing、where 和缓存名称可能含玩家输入，不转述。 */
+export function describeCurrentPlace(record, now) {
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(record?.since) || record.since <= 0
+    || record.since > now || !Number.isSafeInteger(record.until) || record.until < now) return '';
+  if (record.to != null) {
+    const target = typeof record.to === 'string' && placeById(record.to);
+    if (!target || !Number.isSafeInteger(record.arriveAt) || record.arriveAt < record.since) return '';
+    // 到点后下一次 tick 才会落地，不能再说自己还在出发地。
+    return record.arriveAt > now ? `正在前往${target.name}` : `已到达${target.name}`;
+  }
+  const place = typeof record.place === 'string' && placeById(record.place);
+  return place ? `当前在${place.name}` : '';
+}
+
 /**
  * **她此刻在哪个场所**(纯函数)。
  *
